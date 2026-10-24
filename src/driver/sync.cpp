@@ -1577,8 +1577,11 @@ int Solver::BodyFavours(const X4 &a, const X4 &b, double &da, double &db, std::s
   }
   // the two kinds of evidence pointing opposite ways say neither is to be trusted (devices carried about without the
   // head, or lying in the room: their motion correlates by chance, +0.23 against -0.24 flipped a well supported fit to
-  // its mirror, seven metres away, for a minute): the current fit stays
-  if (by_motion && by_place && by_motion != by_place) {
+  // its mirror, seven metres away, for a minute): the current fit stays. Their distance leaning one way is enough for
+  // that (0.5 m from the head against 1.3 m, short of kBodyGap, let +0.23 against -0.23 flip a fit to its mirror)
+  int lean = std::isfinite(da) && std::isfinite(db) && std::min(da, db) < kBodyNear && std::fabs(da - db) > kBodyLean
+                 ? (da < db ? 1 : 2) : 0;
+  if (by_motion && lean && by_motion != lean) {
     how = Fmt("the lighthouse devices worn or held disagree with themselves (their motion %+.2f against %+.2f, their "
               "distance from the head %s against %s)", ma, mb, Meters(da).c_str(), Meters(db).c_str());
     return 0;

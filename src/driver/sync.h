@@ -113,6 +113,8 @@ constexpr double kBodyNear = 1.0, kBodyGap = 1.0;  // m
 // ... or their motion does (Sync::BodyMotion): when the head went kBodyMoved, and they follow it one way by kBodyCorr
 // and the other way not (a fit and its mirror move them opposite ways)
 constexpr double kBodyMoved = 2.0, kBodyCorr = 0.2;  // m, correlation
+// their distance from the head leaning one way by kBodyLean, short of telling, still outweighs their motion the other
+constexpr double kBodyLean = 0.5;  // m
 // the height offset: both spaces stand on the floor, so a moved headset space turns and slides but keeps its height
 // (sessions with several moves: 2.06-2.23 m; wrong fits that lamps held: 0.75-1.74 m). How long the fit held each
 // height (kHeightBin steps) while locked and pinned is kept; from kHeightKeep s on the most-held one, a candidate more
