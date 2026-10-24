@@ -561,6 +561,9 @@ class Sync {
   std::map<std::string, int> channels_;
   std::map<std::string, V3> quest_;  // saved station positions in Quest space
   bool seeded_ = false, have_applied_ = false, paused_ = false, locked_ = false;
+  // the fit has pinned every DOF since it was last taken anew; while it doesn't now, the applied alignment holds (one
+  // station seen from a still head lets the fit slide along what it can't see, and the devices with it)
+  bool pinned_ = false, hold_ = false;
   X4 applied_{};
   double last_step_ = 0, last_save_ = 0, last_s_ = 0, last_timing_ = 0, last_level_ = 0, lock_time_ = -1;
   double level_read_ = -1e9;  // the last reading LevelStep took

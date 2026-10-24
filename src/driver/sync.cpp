@@ -3591,6 +3591,9 @@ Transform Sync::Tick(double now) {
     StepStat st = solver_.Step(now);
     bool reset = solver_.resets() != resets_seen_;
     if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }
+    if (reset || broke) pinned_ = false;  // a new fit, or the headset space may have moved: what's applied is no hold
+    if (st.cond) pinned_ = true;
+    hold_ = pinned_ && !st.cond;
     // locked: two stations have 10 sightings that fit. It holds while one still has: a station out of view for WIN
     // is no misfit. A pose break, a jump in the Quest's tracking or a new fit ends it
     {
@@ -3691,12 +3694,13 @@ Transform Sync::Tick(double now) {
       LevelCheck(now);
     }
   }
-  // slew toward the solution, faster while the head turns or walks (kSlew*), jump if far (acquisition)
+  // slew toward the solution, faster while the head turns or walks (kSlew*), jump if far (acquisition); hold while
+  // the fit doesn't pin every DOF (hold_)
   Transform out;
   if (!solver_.has_x()) return out;
   X4 x = solver_.x();
   if (!have_applied_) { applied_ = x; have_applied_ = true; }
-  else if (!paused_) {
+  else if (!paused_ && !hold_) {
     V3 h{0, 1.5, 0};
     double th, w = 0, v = 0;
     if (poses_.Latest(h, &th)) {
