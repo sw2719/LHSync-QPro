@@ -2191,16 +2191,25 @@ StepStat Solver::Step(double /*now*/) {
       std::vector<int> k(r.size());
       std::vector<double> ak(r.size());
       for (size_t n = 0; n < r.size(); n++) Nearest(P, Zq, r.O[n], r.D[n], k[n], ak[n]);
-      for (size_t kk = 0; kk < S.size(); kk++) {  // a station's recent sightings moved away from its older ones:
-        std::vector<double> rec, old;          // the Quest's tracking jumped, forget the older sightings
+      // a station's recent sightings moved away from its older ones: the Quest's tracking jumped, forget the older
+      // sightings. Not while another station's recent ones still fit as before: the tracking moving moves them all,
+      // a stray spot next to one station only that one (from a still head, a spot 1.4-1.9 deg off the shelf station
+      // took 13 of its 21 sightings over 4 s while the desk station's 53 fit at 0.12 deg: the fit made anew on those
+      // 4 s stood 10 cm off for 80 s)
+      bool jumped = false, kept = false;
+      for (size_t kk = 0; kk < S.size(); kk++) {
+        std::vector<double> rec, old;
         for (size_t n = 0; n < r.size(); n++)
           if (k[n] == (int)kk && ak[n] < (r.B[n] ? GATE : DimGate())) (r.T[n] > now - 4 ? rec : old).push_back(ak[n]);
-        if (rec.size() >= 20 && old.size() >= 20 && Median(rec) - Median(old) > JUMP) {
-          since_ = now - 4;
-          st.jump = true;
-          r = GetRays(since_);
-          break;
-        }
+        if (rec.size() < 20 || old.size() < 20) continue;
+        double dm = Median(rec) - Median(old);
+        if (dm > JUMP) jumped = true;
+        else if (dm < JUMP / 2) kept = true;
+      }
+      if (jumped && !kept) {
+        since_ = now - 4;
+        st.jump = true;
+        r = GetRays(since_);
       }
       FitR f = Fit(x_, S, Z, r, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
       if (f.ok) {
