@@ -1,4 +1,4 @@
-"""QuestLHSync installer for a source checkout (the release zip needs no Python: see README.md).
+"""LHSync installer for a source checkout (the release zip needs no Python: see README.md).
 
   python install.py          PC (SteamVR closed): register driver\\questlhsync with SteamVR, in place
   python install.py headset  Quest Pro, 3 or 3S over adb: install the Magisk module and start lhsyncd now (no reboot)
@@ -16,7 +16,7 @@ from build_module import VERSION  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DRIVER = os.path.join(HERE, "driver", "questlhsync")
-MODULE = os.path.join(HERE, "out", f"QuestLHSync-quest-module-{VERSION.lstrip('v')}.zip")
+MODULE = os.path.join(HERE, "out", f"LHSync-quest-module-{VERSION.lstrip('v')}.zip")
 
 
 def vrpathreg():
@@ -51,7 +51,7 @@ def remove():
     if steamvr_running():
         sys.exit("close SteamVR first")
     subprocess.run([vrpathreg(), "removedriver", DRIVER], check=True)
-    print("QuestLHSync driver unregistered")
+    print("LHSync driver unregistered")
 
 
 def adb_exe():
@@ -81,7 +81,7 @@ def headset():
     d, name = quest[0]
     if "uid=0" not in adb("-s", d, "shell", "su -c id", check=False).stdout:
         sys.exit("su doesn't work on the headset (Magisk root needed; allow Shell in Magisk's superuser list)")
-    dst = "/sdcard/Download/QuestLHSync-quest-module.zip"
+    dst = "/sdcard/Download/LHSync-quest-module.zip"
     print(f"{name}: pushing the module")
     adb("-s", d, "push", MODULE, dst)
     r = adb("-s", d, "shell", f"su -c 'magisk --install-module {dst}'", check=False)

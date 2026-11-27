@@ -642,7 +642,7 @@ bool StationsFile::SaveAuto(const std::string &path) const {
   }
   if (!st.empty()) st += "\n ";
   std::string s = Fmt(
-      "{\n \"auto\": true,\n \"note\": \"QuestLHSync's reference frame: %s's pose when it was first seen. SteamVR re-tilts "
+      "{\n \"auto\": true,\n \"note\": \"LHSync's reference frame: %s's pose when it was first seen. SteamVR re-tilts "
       "its lighthouse universe at every start; this pins it. stations: each base station's pose in it; with three or "
       "more, the frame follows the best fit of them all. place: with two, the other's distance and height from the "
       "anchor (m) as the headset's cameras measured them. level: the turn that levels it with the headset's gravity, "

@@ -139,7 +139,7 @@ struct Page {
 };
 
 static void StateText(const QlhsStatus &s, bool stale, std::wstring &title, std::wstring &sub, uint32_t &color) {
-  if (stale) { title = L"Driver not running"; sub = L"The QuestLHSync driver isn't updating. Restart SteamVR."; color = col::red; return; }
+  if (stale) { title = L"Driver not running"; sub = L"The LHSync driver isn't updating. Restart SteamVR."; color = col::red; return; }
   switch (s.state) {
     case QLHS_NO_HMD:
       title = L"Waiting for a Quest or Steam Frame";
@@ -149,7 +149,7 @@ static void StateText(const QlhsStatus &s, bool stale, std::wstring &title, std:
       break;
     case QLHS_SEARCHING:
       title = L"Looking for the headset";
-      sub = L"No headset with QuestLHSync's lhsyncd answers on the network. Is it awake and on the same Wi-Fi?";
+      sub = L"No headset with LHSync's lhsyncd answers on the network. Is it awake and on the same Wi-Fi?";
       color = col::amber;
       break;
     case QLHS_CONNECTING: title = L"Connecting"; sub = L"Found the headset, opening the camera stream."; color = col::amber; break;
@@ -188,8 +188,8 @@ static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
   p.Rect(0, 0, W, H, col::bg);
 
   // header
-  int tw = p.Text(48, 34, L"QuestLHSync", h1, col::text);
-  p.Text(48 + tw + 14, 50, L"by CreoleVR", h2, col::faint);
+  int tw = p.Text(48, 34, L"LHSync", h1, col::text);
+  p.Text(48 + tw + 14, 50, L"based on QuestLHSync by CreoleVR", h2, col::faint);
   p.Text(50, 88, L"Lighthouse tracking aligned to your headset, from its own cameras", small, col::dim);
   std::wstring title, sub;
   uint32_t sc;
@@ -572,7 +572,7 @@ static HWND MakeWindow(HINSTANCE inst) {
   UINT dpi = GetDpiForSystem();
   RECT r{0, 0, MulDiv(W * 3 / 4, dpi, 96), MulDiv(H * 3 / 4, dpi, 96)};
   AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-  HWND h = CreateWindowExW(0, wc.lpszClassName, L"QuestLHSync by CreoleVR", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+  HWND h = CreateWindowExW(0, wc.lpszClassName, L"LHSync", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                            CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
   if (h) ShowWindow(h, SW_SHOWNOACTIVATE);  // SteamVR may be starting under a game: don't take the focus
   return h;
@@ -589,7 +589,7 @@ struct Dash {
   int flip = 0;
 
   bool Start() {
-    if (vr::VROverlay()->CreateDashboardOverlay("questlhsync.dashboard", "QuestLHSync", &main, &thumb) !=
+    if (vr::VROverlay()->CreateDashboardOverlay("questlhsync.dashboard", "LHSync", &main, &thumb) !=
         vr::VROverlayError_None)
       return false;
     vr::VROverlay()->SetOverlayWidthInMeters(main, 2.4f);

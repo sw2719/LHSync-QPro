@@ -1,11 +1,11 @@
 """Packs the release files into out/release-<version>/ from what build.bat, magisk/build_module.py and frame/build.py
 built, one per device:
 
-  QuestLHSync-steamvr-installer.exe        installs and updates the SteamVR driver (downloads the zip below)
-  QuestLHSync-steamvr-<version>.zip        the SteamVR driver folder questlhsync/ (driver, dashboard app, openvr_api.dll)
-  QuestLHSync-quest-module-<version>.zip   the Quest's Magisk module
-  QuestLHSync-frame-module-<version>.tar.gz  the Steam Frame's package
-  QuestLHSync-frame-installer.flatpak      the Steam Frame's installer app, when out/ has one (built on arm64 Linux)
+  LHSync-steamvr-installer.exe        installs and updates the SteamVR driver (downloads the zip below)
+  LHSync-steamvr-<version>.zip        the SteamVR driver folder questlhsync/ (driver, dashboard app, openvr_api.dll)
+  LHSync-quest-module-<version>.zip   the Quest's Magisk module
+  LHSync-frame-module-<version>.tar.gz  the Steam Frame's package
+  LHSync-frame-installer.flatpak      the Steam Frame's installer app, when out/ has one (built on arm64 Linux)
 
 Each package carries LICENSE and THIRD_PARTY_NOTICES.md. Refuses when a build is older than its sources, so a release
 never ships stale binaries.
@@ -25,9 +25,9 @@ from build_module import VERSION  # noqa: E402
 
 DRIVER = os.path.join(HERE, "driver", "questlhsync")
 BIN = os.path.join(DRIVER, "bin", "win64")
-INSTALLER = os.path.join(HERE, "out", "QuestLHSync-Installer.exe")
-MODULE = os.path.join(HERE, "out", f"QuestLHSync-quest-module-{VERSION.lstrip('v')}.zip")
-FRAME = os.path.join(HERE, "out", f"QuestLHSync-frame-{VERSION}.tar.gz")
+INSTALLER = os.path.join(HERE, "out", "LHSync-Installer.exe")
+MODULE = os.path.join(HERE, "out", f"LHSync-quest-module-{VERSION.lstrip('v')}.zip")
+FRAME = os.path.join(HERE, "out", f"LHSync-frame-{VERSION}.tar.gz")
 NOTICES = ("LICENSE", "THIRD_PARTY_NOTICES.md")
 
 
@@ -63,7 +63,7 @@ def frame_tar(out):
         for f in NOTICES:
             with open(os.path.join(HERE, f), "rb") as fh:
                 data = fh.read()
-            info = tarfile.TarInfo(f"QuestLHSync-frame/{f}")
+            info = tarfile.TarInfo(f"LHSync-frame/{f}")
             info.size, info.mode, info.mtime = len(data), 0o644, int(time.time())
             t.addfile(info, io.BytesIO(data))
 
@@ -84,17 +84,17 @@ def main():
     dest = os.path.join(HERE, "out", f"release-{ver}")
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest)
-    shutil.copy2(INSTALLER, os.path.join(dest, "QuestLHSync-steamvr-installer.exe"))
-    steamvr_zip(os.path.join(dest, f"QuestLHSync-steamvr-{ver}.zip"))
-    module_zip(os.path.join(dest, f"QuestLHSync-quest-module-{ver}.zip"))
-    frame_tar(os.path.join(dest, f"QuestLHSync-frame-module-{ver}.tar.gz"))
-    flatpaks = sorted(glob.glob(os.path.join(HERE, "out", "QuestLHSync-frame-installer*.flatpak")), key=os.path.getmtime)
+    shutil.copy2(INSTALLER, os.path.join(dest, "LHSync-steamvr-installer.exe"))
+    steamvr_zip(os.path.join(dest, f"LHSync-steamvr-{ver}.zip"))
+    module_zip(os.path.join(dest, f"LHSync-quest-module-{ver}.zip"))
+    frame_tar(os.path.join(dest, f"LHSync-frame-module-{ver}.tar.gz"))
+    flatpaks = sorted(glob.glob(os.path.join(HERE, "out", "LHSync-frame-installer*.flatpak")), key=os.path.getmtime)
     if flatpaks:
-        shutil.copy2(flatpaks[-1], os.path.join(dest, "QuestLHSync-frame-installer.flatpak"))
+        shutil.copy2(flatpaks[-1], os.path.join(dest, "LHSync-frame-installer.flatpak"))
     for f in sorted(os.listdir(dest)):
         print(f"  {f}  ({os.path.getsize(os.path.join(dest, f)) / 1e6:.1f} MB)")
     if not flatpaks:
-        print("  (no out/QuestLHSync-frame-installer*.flatpak: attach the Frame's installer app on its own)")
+        print("  (no out/LHSync-frame-installer*.flatpak: attach the Frame's installer app on its own)")
     print(f"built {dest}")
 
 

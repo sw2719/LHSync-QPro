@@ -222,7 +222,7 @@ void HeadsetLink::Loop() {
       log_(found[0].model + " at " + found[0].ip + " answers, but SteamVR's headset is a " + fam + ": not used");
     }
     if (found.empty() && quiet++ % 30 == 0)
-      log_("no QuestLHSync headset answers on the network (is it awake, with lhsyncd installed?)");
+      log_("no LHSync headset answers on the network (is it awake, with lhsyncd installed?)");
     for (auto &c : cand)
       if (run_ && wanted_ && Session(c.second)) {
         quiet = 0;

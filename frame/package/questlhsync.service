@@ -1,5 +1,5 @@
 [Unit]
-Description=QuestLHSync: the tracking cameras' view of the base stations, for a PC's SteamVR
+Description=LHSync: the tracking cameras' view of the base stations, for a PC's SteamVR
 After=network-online.target
 
 [Service]

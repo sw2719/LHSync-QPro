@@ -1,5 +1,5 @@
 #!/bin/sh
-# QuestLHSync for the Steam Frame: run on the headset (Desktop Mode's terminal, or ssh) from the unpacked folder.
+# LHSync for the Steam Frame: run on the headset (Desktop Mode's terminal, or ssh) from the unpacked folder.
 # Needs no root: lhsyncd runs as a systemd user service, and the questlhsync_frame driver in the headset's own SteamVR
 # lends it the camera buffers. Restarts SteamVR on the headset so it loads the driver.
 set -e

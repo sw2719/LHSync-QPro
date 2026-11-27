@@ -1,4 +1,4 @@
-"""Builds the Steam Frame's installer app: out/QuestLHSync-frame-installer-<version>.flatpak
+"""Builds the Steam Frame's installer app: out/LHSync-frame-installer-<version>.flatpak
 
   questlhsync_installer.py    the GTK window: fetches a release, runs its install.sh / uninstall.sh on the host
   io.github.CreoleVR.QuestLHSync.Installer.*   Flatpak manifest, desktop entry, metainfo, icon
@@ -21,7 +21,7 @@ HERE = os.path.join(ROOT, "frame", "installer")
 APP_ID = "io.github.CreoleVR.QuestLHSync.Installer"
 BUILD = os.path.join(ROOT, "frame", "build", "installer")
 OUT = os.path.join(ROOT, "out")
-BUNDLE = os.path.join(OUT, f"QuestLHSync-frame-installer-{VERSION}.flatpak")
+BUNDLE = os.path.join(OUT, f"LHSync-frame-installer-{VERSION}.flatpak")
 
 
 def builder():

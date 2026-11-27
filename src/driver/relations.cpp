@@ -296,7 +296,7 @@ void Relations::Load() {
 
 std::string Relations::Json() const {
   std::string s ="{\n \"note\": \"SteamVR's measurements of where its base stations sit relative to each other "
-                  "(qx qy qz qw tx ty tz): QuestLHSync has SteamVR place them by their average. Delete to start "
+                  "(qx qy qz qw tx ty tz): LHSync has SteamVR place them by their average. Delete to start "
                   "over.\",\n \"pairs\": {";
   bool first = true;
   for (auto &kv : pairs_) {

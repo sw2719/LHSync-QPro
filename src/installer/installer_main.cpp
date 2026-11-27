@@ -29,7 +29,7 @@ namespace fs = std::filesystem;
 
 static const int W = 960, H = 660;  // page size at 96 dpi
 static double g_k = 1;                      // dpi scale
-static const wchar_t *RELEASES = L"https://github.com/CreoleVR/QuestLHSync/releases";
+static const wchar_t *RELEASES = L"https://github.com/sw2719/QuestLHSync/releases";
 
 // ---------------------------------------------------------------- drawing (same look as the dashboard page)
 struct Canvas {
@@ -365,7 +365,7 @@ static HttpResult Http(const std::wstring &url, bool follow,
   uc.lpszHostName = host; uc.dwHostNameLength = _countof(host);
   uc.lpszUrlPath = path; uc.dwUrlPathLength = _countof(path);
   if (!WinHttpCrackUrl(url.c_str(), 0, 0, &uc)) throw Fail{L"bad URL " + url};
-  Handle s(WinHttpOpen(L"QuestLHSync-Installer", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
+  Handle s(WinHttpOpen(L"LHSync-Installer", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, WINHTTP_NO_PROXY_NAME,
                        WINHTTP_NO_PROXY_BYPASS, 0));
   if (!s.h) throw Fail{F(L"network error %lu", GetLastError())};
   WinHttpSetTimeouts(s.h, 15000, 15000, 30000, 30000);
@@ -416,7 +416,7 @@ static std::wstring LatestTag() {
 }
 
 static std::wstring PackageName(const std::wstring &tag) {
-  return L"QuestLHSync-steamvr-" + tag.substr(tag.size() && (tag[0] == L'v' || tag[0] == L'V') ? 1 : 0) + L".zip";
+  return L"LHSync-steamvr-" + tag.substr(tag.size() && (tag[0] == L'v' || tag[0] == L'V') ? 1 : 0) + L".zip";
 }
 
 // ---------------------------------------------------------------- unpack the driver folder
@@ -816,7 +816,7 @@ static void Check() {
     }
     if (cur.empty()) Say(L"Latest release is " + tag + L": ready to install.");
     else if (Newer(tag, cur)) Say(L"Update available: " + cur + L" → " + tag, col::amber);
-    else Say(L"QuestLHSync is up to date.", col::green);
+    else Say(L"LHSync is up to date.", col::green);
   });
 }
 
@@ -857,7 +857,7 @@ static void Uninstall() {
     std::error_code ec;
     fs::remove_all(g_driver, ec);
     fs::remove(g_state, ec);
-    Say(L"QuestLHSync driver uninstalled.");
+    Say(L"LHSync driver uninstalled.");
   });
 }
 
@@ -891,8 +891,8 @@ static void Draw() {
   p.Rect(0, 0, W, H, col::bg);
 
   // header
-  int tw = p.Text(48, 34, L"QuestLHSync", h1, col::text);
-  p.Text(48 + tw + 14, 50, L"by CreoleVR", h2, col::faint);
+  int tw = p.Text(48, 34, L"LHSync", h1, col::text);
+  p.Text(48 + tw + 14, 50, L"based on QuestLHSync by CreoleVR", h2, col::faint);
   p.Text(50, 88, L"Installer for the SteamVR driver", small, col::dim);
 
   std::wstring title;
@@ -995,7 +995,7 @@ static void Click(int id) {
     }
     return Install(tag);
   }
-  if (MessageBoxW(g_hwnd, L"Uninstall the QuestLHSync driver?", L"QuestLHSync", MB_YESNO | MB_ICONQUESTION) == IDYES)
+  if (MessageBoxW(g_hwnd, L"Uninstall the LHSync driver?", L"LHSync", MB_YESNO | MB_ICONQUESTION) == IDYES)
     Uninstall();
 }
 
@@ -1063,7 +1063,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
   RECT rc{0, 0, g_cw, g_ch};
   AdjustWindowRectExForDpi(&rc, style, FALSE, 0, GetDpiForSystem());
   int ww = rc.right - rc.left, wh = rc.bottom - rc.top;
-  g_hwnd = CreateWindowW(wc.lpszClassName, L"QuestLHSync Installer", style, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2,
+  g_hwnd = CreateWindowW(wc.lpszClassName, L"LHSync Installer", style, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2,
                          (GetSystemMetrics(SM_CYSCREEN) - wh) / 2, ww, wh, nullptr, nullptr, hi, nullptr);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);

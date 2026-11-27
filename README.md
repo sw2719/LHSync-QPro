@@ -1,9 +1,16 @@
-# QuestLHSync
+# LHSync
+
+A fork of [QuestLHSync](https://github.com/CreoleVR/QuestLHSync) by CreoleVR,
+renamed to tell the two apart. It keeps QuestLHSync's SteamVR driver id,
+settings key (`driver_questlhsync`), data folder
+(`%LOCALAPPDATA%\QuestLHSync`) and Magisk module id, so it replaces a
+QuestLHSync install rather than sitting beside one, and keeps its calibration
+and saved alignment.
 
 Lighthouse trackers, controllers and base stations aligned to a Quest's or a
 Steam Frame's own tracking, with nothing mounted on the headset. The headset's
 tracking cameras see the laser flashes of SteamVR base stations, and
-QuestLHSync uses them to keep the lighthouse space lined up with the
+LHSync uses them to keep the lighthouse space lined up with the
 headset's while you play. No SpaceCalibrator, no tracker strapped to your head.
 
 It has two parts: a **headset part**, which serves what the cameras see on your
@@ -18,7 +25,7 @@ Galaxy XR support is by [@stearnsbq](https://github.com/stearnsbq), with the
 [questlhsync-galaxy-xr](https://github.com/stearnsbq/questlhsync-galaxy-xr)
 headset module.
 
-![The QuestLHSync dashboard page](docs/dashboard.png)
+![The LHSync dashboard page](docs/dashboard.png)
 
 ## Requirements
 
@@ -36,38 +43,38 @@ headset module.
 ## Install
 
 Each device has its own file in
-[Releases](https://github.com/CreoleVR/QuestLHSync/releases).
+[Releases](https://github.com/sw2719/QuestLHSync/releases).
 
 1. **Headset:**
-   - **Quest:** install `QuestLHSync-quest-module-<version>.zip` in the Magisk
+   - **Quest:** install `LHSync-quest-module-<version>.zip` in the Magisk
      app (**Modules > Install from storage**) and reboot. Or over adb:
 
      ```
-     adb push QuestLHSync-quest-module-<version>.zip /sdcard/Download/
-     adb shell su -c "magisk --install-module /sdcard/Download/QuestLHSync-quest-module-<version>.zip"
+     adb push LHSync-quest-module-<version>.zip /sdcard/Download/
+     adb shell su -c "magisk --install-module /sdcard/Download/LHSync-quest-module-<version>.zip"
      adb reboot
      ```
 
-   - **Steam Frame:** in Desktop Mode, open `QuestLHSync-frame-installer.flatpak`
-     in Discover, then start **QuestLHSync Installer** and click **Install**. Or
-     copy `QuestLHSync-frame-module-<version>.tar.gz` to the Frame and, in a
+   - **Steam Frame:** in Desktop Mode, open `LHSync-frame-installer.flatpak`
+     in Discover, then start **LHSync Installer** and click **Install**. Or
+     copy `LHSync-frame-module-<version>.tar.gz` to the Frame and, in a
      terminal on it or over ssh:
 
      ```
-     tar xzf QuestLHSync-frame-module-<version>.tar.gz
-     QuestLHSync-frame/install.sh
+     tar xzf LHSync-frame-module-<version>.tar.gz
+     LHSync-frame/install.sh
      ```
 
      Either way, SteamVR on the headset restarts once to load its driver.
 
-2. **PC:** run `QuestLHSync-steamvr-installer.exe`. It downloads the latest
+2. **PC:** run `LHSync-steamvr-installer.exe`. It downloads the latest
    release, installs the driver to `%LOCALAPPDATA%\QuestLHSync\questlhsync`,
    registers it with SteamVR (in place of a copy you registered by hand) and
    offers an update whenever a newer release is out. It closes SteamVR if it's
    running.
 
    Or by hand: extract the `questlhsync` folder from
-   `QuestLHSync-steamvr-<version>.zip` somewhere permanent and, with SteamVR
+   `LHSync-steamvr-<version>.zip` somewhere permanent and, with SteamVR
    closed, register it:
 
    ```
@@ -79,7 +86,7 @@ Each device has its own file in
 
 ## Use
 
-Start SteamVR as usual. QuestLHSync finds the headset by itself. Its page is in
+Start SteamVR as usual. LHSync finds the headset by itself. Its page is in
 the SteamVR dashboard, with a copy on the desktop.
 
 The first time, look around so the cameras catch both base stations (the
@@ -89,11 +96,11 @@ and after that starts from the saved alignment. Wear a tracker or hold a
 controller meanwhile: when two base stations could be either way round, the
 devices you wear or hold decide.
 
-With three base stations, glance at the third one too. QuestLHSync's reference
+With three base stations, glance at the third one too. LHSync's reference
 frame keeps whatever tilt SteamVR's lighthouse space had when it was first
 seen, and with two base stations in view a tilt of 1.5° puts trackers on the
 floor 15 cm to the side. Once the cameras have seen three base stations well
-enough to tell, QuestLHSync levels the reference frame with the headset's
+enough to tell, LHSync levels the reference frame with the headset's
 gravity and keeps the level in `stations.json`. With two, the lighthouse
 controllers' and trackers' accelerometers level it as they move about.
 
@@ -120,7 +127,7 @@ Optional, in `steamvr.vrsettings` under `"driver_questlhsync"`:
 
 | Key | Default | |
 |---|---|---|
-| `enable` | `true` | `false` turns QuestLHSync off |
+| `enable` | `true` | `false` turns LHSync off |
 | `host` | `""` | The headset's IP address(es), comma-separated, for networks that drop broadcasts |
 | `headset` | `""` | A headset serial to prefer when several answer |
 | `anyHmd` | `false` | Use SteamVR's headset even when it isn't named a Quest Pro, 3, 3S or Steam Frame |
@@ -128,7 +135,7 @@ Optional, in `steamvr.vrsettings` under `"driver_questlhsync"`:
 | `gravity` | `true` | `false` turns levelling by the lighthouse devices' accelerometers off |
 | `steadyStations` | `true` | `false` lets SteamVR move base stations by each new measurement instead of their average |
 
-With a wired headset (SteamVR's headset is a lighthouse one, or tracked by a driver that isn't a streamer's: Index, Vive, Windows Mixed Reality, ...), QuestLHSync switches itself off: no corrections, no levelling, no base station averaging, and the dashboard closes. `anyHmd` keeps it on for a headset it wouldn't otherwise accept (never a lighthouse one).
+With a wired headset (SteamVR's headset is a lighthouse one, or tracked by a driver that isn't a streamer's: Index, Vive, Windows Mixed Reality, ...), LHSync switches itself off: no corrections, no levelling, no base station averaging, and the dashboard closes. `anyHmd` keeps it on for a headset it wouldn't otherwise accept (never a lighthouse one).
 
 ## Troubleshooting
 
@@ -158,8 +165,8 @@ patches nothing on disk. On the Frame, `lhsyncd` logs to the user journal
 ## Uninstall
 
 - **Quest:** remove the module in the Magisk app and reboot.
-- **Steam Frame:** click **Uninstall** in QuestLHSync Installer, or run
-  `QuestLHSync-frame/uninstall.sh` on the headset.
+- **Steam Frame:** click **Uninstall** in LHSync Installer, or run
+  `LHSync-frame/uninstall.sh` on the headset.
 - **PC:** with SteamVR closed, click **Uninstall** in the installer, or run
   `vrpathreg removedriver "C:\path\to\questlhsync"` and delete
   `%LOCALAPPDATA%\QuestLHSync`.
@@ -170,7 +177,7 @@ Visual Studio 2022 with C++, the Android NDK, [Zig](https://ziglang.org) and
 Python 3:
 
 ```
-build.bat                        SteamVR driver + dashboard app (SteamVR closed) + out\QuestLHSync-Installer.exe
+build.bat                        SteamVR driver + dashboard app (SteamVR closed) + out\LHSync-Installer.exe
 build.bat installer              only the installer
 python magisk\build_module.py    Quest module (Magisk), into out\
 python frame\build.py            Steam Frame package, into out\
@@ -186,10 +193,10 @@ instead.
 The Steam Frame's installer app is a Flatpak, built on Linux for the machine's
 own architecture (so on the Frame, or any arm64 Linux) with
 `python3 frame/installer/build.py`, into
-`out/QuestLHSync-frame-installer-<version>.flatpak`. It needs flatpak-builder
+`out/LHSync-frame-installer-<version>.flatpak`. It needs flatpak-builder
 and the GNOME SDK:
 `flatpak install --user flathub org.flatpak.Builder org.gnome.Sdk//50`.
-`release.py` adds it to the release files as `QuestLHSync-frame-installer.flatpak`
+`release.py` adds it to the release files as `LHSync-frame-installer.flatpak`
 when it's in `out/`.
 
 `lhsyncd`'s core (`src/headset/lhsyncd.c`) is shared by both headsets; each adds
@@ -201,7 +208,7 @@ its own side behind `src/headset/headset.h` (`magisk/src/quest.c`,
 MIT, see [LICENSE](LICENSE). Third-party code is listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-QuestLHSync is not affiliated with Meta or Valve. Meta Quest is a trademark of
+LHSync is not affiliated with Meta or Valve. Meta Quest is a trademark of
 Meta Platforms, Inc.; Steam Frame and SteamVR are trademarks of Valve
 Corporation. Rooting a headset and running code inside its system services is
 at your own risk.

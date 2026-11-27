@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""QuestLHSync installer for the Steam Frame: a window around the release's own install.sh and uninstall.sh.
+"""LHSync installer for the Steam Frame: a window around the release's own install.sh and uninstall.sh.
 
-Install takes the latest release from GitHub, or a QuestLHSync-<version>.zip or QuestLHSync-frame-<version>.tar.gz you
-pick, unpacks QuestLHSync-frame/ and runs its install.sh on the headset: lhsyncd as a systemd user service, and the
+Install takes the latest release from GitHub, or an LHSync-<version>.zip or LHSync-frame-<version>.tar.gz you
+pick, unpacks LHSync-frame/ (QuestLHSync-frame/ in releases from before the rename) and runs its install.sh on the headset: lhsyncd as a systemd user service, and the
 questlhsync_frame driver registered with the headset's SteamVR. Uninstall runs frame/package/uninstall.sh. Inside
 Flatpak, both run on the host through flatpak-spawn --host.
 """
@@ -23,9 +23,9 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 APP_ID = "io.github.CreoleVR.QuestLHSync.Installer"
-LATEST = "https://api.github.com/repos/CreoleVR/QuestLHSync/releases/latest"
-FRAME_TAR = re.compile(r"(^|/)QuestLHSync-frame-[^/]*\.tar\.gz$")
-RELEASE_ZIP = re.compile(r"QuestLHSync-[^/]*\.zip$")
+LATEST = "https://api.github.com/repos/sw2719/QuestLHSync/releases/latest"
+FRAME_TAR = re.compile(r"(^|/)(Quest)?LHSync-frame-[^/]*\.tar\.gz$")
+RELEASE_ZIP = re.compile(r"LHSync-[^/]*\.zip$")  # QuestLHSync-... too
 # the Flatpak installs this file and frame/package/uninstall.sh in the same layout as the source tree
 UNINSTALL = os.path.join(os.path.dirname(os.path.realpath(__file__)), "..", "package", "uninstall.sh")
 STEAMVR = "/opt/steamvr"
@@ -63,7 +63,7 @@ def github(url):
 
 
 def latest_asset():
-    """(tag, asset): the release's QuestLHSync-frame tar.gz when attached on its own, else the release zip."""
+    """(tag, asset): the release's LHSync-frame tar.gz when attached on its own, else the release zip."""
     with github(LATEST) as r:
         release = json.load(r)
     assets = release.get("assets", [])
@@ -71,11 +71,11 @@ def latest_asset():
         for a in assets:
             if pattern.search(a["name"]):
                 return release["tag_name"], a
-    raise Failure(f"release {release.get('tag_name')} has no QuestLHSync zip")
+    raise Failure(f"release {release.get('tag_name')} has no LHSync zip")
 
 
 def unpack(path):
-    """Unpacks QuestLHSync-frame/ from a release zip or a QuestLHSync-frame tar.gz, returns its install.sh."""
+    """Unpacks LHSync-frame/ from a release zip or an LHSync-frame tar.gz, returns its install.sh."""
     dest = os.path.join(WORK, "package")
     shutil.rmtree(dest, ignore_errors=True)
     os.makedirs(dest)
@@ -83,15 +83,17 @@ def unpack(path):
         with zipfile.ZipFile(path) as z:
             name = next((n for n in z.namelist() if FRAME_TAR.search(n)), None)
             if not name:
-                raise Failure(f"{os.path.basename(path)} has no QuestLHSync-frame-<version>.tar.gz")
+                raise Failure(f"{os.path.basename(path)} has no LHSync-frame-<version>.tar.gz")
             with z.open(name) as f, tarfile.open(fileobj=f, mode="r|gz") as t:
                 t.extractall(dest, filter="data")
     else:
         with tarfile.open(path, "r:gz") as t:
             t.extractall(dest, filter="data")
-    script = os.path.join(dest, "QuestLHSync-frame", "install.sh")
+    script = os.path.join(dest, "LHSync-frame", "install.sh")
+    if not os.path.isfile(script):  # a release from before the rename
+        script = os.path.join(dest, "QuestLHSync-frame", "install.sh")
     if not os.path.isfile(script):
-        raise Failure(f"{os.path.basename(path)} has no QuestLHSync-frame/install.sh")
+        raise Failure(f"{os.path.basename(path)} has no LHSync-frame/install.sh")
     return script
 
 
@@ -104,7 +106,7 @@ def row(title, subtitle=""):
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="QuestLHSync", default_width=640, default_height=720)
+        super().__init__(application=app, title="LHSync", default_width=640, default_height=720)
         self.spinner = Gtk.Spinner()
         header = Adw.HeaderBar()
         header.pack_end(self.spinner)
@@ -124,7 +126,7 @@ class Window(Adw.ApplicationWindow):
             description="Starts lhsyncd as a systemd user service and registers the questlhsync_frame driver with "
                         "the headset's SteamVR, then restarts SteamVR on the headset once to load it. Nothing needs root.")
         self.latest_row = row("Latest release", "Checking GitHub…")
-        self.file_row = row("From a file", "QuestLHSync-<version>.zip or QuestLHSync-frame-<version>.tar.gz")
+        self.file_row = row("From a file", "LHSync-<version>.zip or LHSync-frame-<version>.tar.gz")
         uninstall_row = row("Uninstall", "Stops and removes lhsyncd, unregisters the driver")
         self.install_button = self.button(self.latest_row, "Install", "suggested-action", self.on_install_latest)
         self.file_button = self.button(self.file_row, "Choose…", None, self.on_install_file)
@@ -256,12 +258,12 @@ class Window(Adw.ApplicationWindow):
         self.run("Install the latest release", work)
 
     def on_install_file(self):
-        archives = Gtk.FileFilter(name="QuestLHSync release")
+        archives = Gtk.FileFilter(name="LHSync release")
         for pattern in ("*.zip", "*.tar.gz"):
             archives.add_pattern(pattern)
         filters = Gio.ListStore.new(Gtk.FileFilter)
         filters.append(archives)
-        dialog = Gtk.FileDialog(title="QuestLHSync release", filters=filters, default_filter=archives)
+        dialog = Gtk.FileDialog(title="LHSync release", filters=filters, default_filter=archives)
 
         def chosen(d, result):
             try:
@@ -272,7 +274,7 @@ class Window(Adw.ApplicationWindow):
         dialog.open(self, None, chosen)
 
     def on_uninstall(self):
-        dialog = Adw.AlertDialog(heading="Uninstall QuestLHSync?",
+        dialog = Adw.AlertDialog(heading="Uninstall LHSync?",
                                  body="lhsyncd stops and is removed. The driver stays loaded until SteamVR on the "
                                       "headset restarts.")
         dialog.add_response("cancel", "Cancel")

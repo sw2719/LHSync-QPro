@@ -1,6 +1,6 @@
 @echo off
 rem builds the SteamVR driver (driver\questlhsync\bin\win64\driver_questlhsync.dll), the dashboard app
-rem (QuestLHSync.exe next to it) and the installer (out\QuestLHSync-Installer.exe). SteamVR must be closed to
+rem (QuestLHSync.exe next to it) and the installer (out\LHSync-Installer.exe). SteamVR must be closed to
 rem replace a loaded DLL; "build.bat overlay" builds only the dashboard app (close QuestLHSync.exe first) and
 rem "build.bat installer" only the installer. Needs Visual Studio 2022 (or its Build Tools) with C++.
 setlocal
@@ -36,5 +36,5 @@ if not exist build\installer mkdir build\installer
 if not exist out mkdir out
 cl /nologo /utf-8 /O2 /EHsc /std:c++17 /MT /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
   /Fobuild\installer\ src\installer\installer_main.cpp ^
-  /Fe:out\QuestLHSync-Installer.exe /link /NOLOGO /SUBSYSTEM:WINDOWS winhttp.lib gdi32.lib user32.lib dwmapi.lib || exit /b 1
-echo built out\QuestLHSync-Installer.exe
+  /Fe:out\LHSync-Installer.exe /link /NOLOGO /SUBSYSTEM:WINDOWS winhttp.lib gdi32.lib user32.lib dwmapi.lib || exit /b 1
+echo built out\LHSync-Installer.exe

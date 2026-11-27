@@ -846,7 +846,7 @@ void Gravity::Load() {
 void Gravity::Save() {
   last_save_ = QpcNow();
   dirty_ = false;
-  std::string s = "{\n \"note\": \"QuestLHSync's gravity levelling: each lighthouse device's accelerometer offset left "
+  std::string s = "{\n \"note\": \"LHSync's gravity levelling: each lighthouse device's accelerometer offset left "
                   "after its factory calibration (m/s^2, its IMU's axes) as its motion told it, and how well (sd). "
                   "Delete to start over.\",\n \"offsets\": {";
   bool first = true;

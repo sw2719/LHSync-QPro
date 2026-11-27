@@ -256,7 +256,7 @@ static void UnhookHost() {
       MH_DisableHook(g_target[j]);
       Log("pose hook taken out");
     } else {
-      Log("another driver hooked SteamVR's pose updates after QuestLHSync: its hook stays, passing poses on untouched");
+      Log("another driver hooked SteamVR's pose updates after LHSync: its hook stays, passing poses on untouched");
     }
   }
 }
@@ -318,7 +318,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
       g_st->version = QLHS_VERSION;
       g_st->magic = QLHS_MAGIC;
     }
-    Log("QuestLHSync " QLHS_RELEASE " driver starting, data in %LOCALAPPDATA%\\QuestLHSync");
+    Log("LHSync " QLHS_RELEASE " driver starting, data in %LOCALAPPDATA%\\QuestLHSync");
     SyncConfig cfg;
     cfg.dir = dir_;
     cfg.per_headset = true;
@@ -351,7 +351,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     if (g_rel) { g_rel->Unhook(); g_rel->Flush(true); }
     MH_Uninitialize();
     if (g_sync) g_sync->SetRecord(nullptr);
-    Log("QuestLHSync driver stopped");
+    Log("LHSync driver stopped");
     // g_sync and the mappings stay: a late pose update on another thread may still touch them while vrserver exits
     VR_CLEANUP_SERVER_DRIVER_CONTEXT();
   }
@@ -437,7 +437,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     g_off = true;
     g_gravity->SetEnabled(false);
     g_rel->SetEnabled(false);
-    Log(Fmt("HMD: %s (%s) isn't streamed, it's a wired headset: QuestLHSync is off", model.empty() ? "headset" : model.c_str(),
+    Log(Fmt("HMD: %s (%s) isn't streamed, it's a wired headset: LHSync is off", model.empty() ? "headset" : model.c_str(),
             sys.c_str()));
   }
 

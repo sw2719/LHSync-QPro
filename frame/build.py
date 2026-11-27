@@ -1,4 +1,4 @@
-"""Builds QuestLHSync for the Steam Frame: out/QuestLHSync-frame-<version>.tar.gz
+"""Builds LHSync for the Steam Frame: out/LHSync-frame-<version>.tar.gz
 
   lhsyncd                     ../src/headset/lhsyncd.c (shared with the Quest Pro) + src/frame.c + src/lhsight.c
   questlhsync_frame/          driver/xrfds.cpp: the SteamVR driver that lends lhsyncd the camera buffers
@@ -24,7 +24,7 @@ HERE = os.path.join(ROOT, "frame")
 BUILD = os.path.join(HERE, "build")
 OUT = os.path.join(ROOT, "out")
 HEADSET = os.path.join(ROOT, "src", "headset")
-PACKAGE = os.path.join(OUT, f"QuestLHSync-frame-{VERSION}.tar.gz")
+PACKAGE = os.path.join(OUT, f"LHSync-frame-{VERSION}.tar.gz")
 GLIBC = "2.31"  # cross builds: runs on any SteamOS
 
 
@@ -55,7 +55,7 @@ def main():
             data = open(path, "rb").read()
             if not name.endswith((".so", "lhsyncd")):
                 data = data.replace(b"\r\n", b"\n")
-            info = tarfile.TarInfo(f"QuestLHSync-frame/{name}")
+            info = tarfile.TarInfo(f"LHSync-frame/{name}")
             info.size, info.mode, info.mtime = len(data), mode, 1790985600  # 2026-10-03
             t.addfile(info, io.BytesIO(data))
         add("lhsyncd", daemon, 0o755)
