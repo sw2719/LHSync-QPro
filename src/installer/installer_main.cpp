@@ -25,6 +25,8 @@
 #include <thread>
 #include <vector>
 
+#include "../common/fonts.h"
+
 namespace fs = std::filesystem;
 
 static const int W = 960, H = 660;  // page size at 96 dpi
@@ -61,7 +63,7 @@ const uint32_t bg = 0x14161b, card = 0x1d2027, card2 = 0x252932, line = 0x30343e
 
 struct Font {
   HFONT f;
-  Font(int px, int weight, const wchar_t *face = L"Segoe UI") {
+  Font(int px, int weight, const wchar_t *face = QLHS_FACE) {
     f = CreateFontW(-(int)lround(px * g_k), 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                     CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH, face);
   }
@@ -885,8 +887,8 @@ static void Draw() {
 
   Canvas &cv = *g_canvas;
   Painter p(cv);
-  Font h1(40, FW_SEMIBOLD, L"Segoe UI Semibold"), h2(22, FW_SEMIBOLD, L"Segoe UI Semibold"), body(21, FW_NORMAL),
-      small(17, FW_NORMAL), label(16, FW_SEMIBOLD, L"Segoe UI Semibold"), big(28, FW_SEMIBOLD, L"Segoe UI Semibold"),
+  Font h1(40, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), h2(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), body(21, FW_NORMAL),
+      small(17, FW_NORMAL), label(16, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), big(28, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD),
       mono(17, FW_NORMAL, L"Cascadia Mono");
   p.Rect(0, 0, W, H, col::bg);
 
@@ -903,7 +905,7 @@ static void Draw() {
   else if (!installed.empty()) { title = L"Installed"; sc = col::green; }
   else { title = L"Not installed"; sc = col::grey; }
   {
-    Font pill(22, FW_SEMIBOLD, L"Segoe UI Semibold");
+    Font pill(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD);
     HGDIOBJ of = SelectObject(cv.dc, pill.f);
     SIZE sz;
     GetTextExtentPoint32W(cv.dc, title.c_str(), (int)title.size(), &sz);
@@ -1042,6 +1044,7 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM wp, LPARAM lp) {
 }
 
 int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
+  LoadBundledFonts();
   SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_SYSTEM_AWARE);
   g_k = GetDpiForSystem() / 96.0;
   InitPaths();

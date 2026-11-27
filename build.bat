@@ -25,8 +25,9 @@ cl /nologo /LD /O2 /EHsc /std:c++17 /MT /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /D_
 del %OUT%\driver_questlhsync.exp %OUT%\driver_questlhsync.lib 2>nul
 echo built %OUT%\driver_questlhsync.dll
 :overlay
+rc /nologo /fo build\overlay\fonts.res src\common\fonts.rc || exit /b 1
 cl /nologo /utf-8 /O2 /EHsc /std:c++17 /MT /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
-  /I%OVR%\headers /Fobuild\overlay\ src\overlay\overlay_main.cpp ^
+  /I%OVR%\headers /Fobuild\overlay\ src\overlay\overlay_main.cpp build\overlay\fonts.res ^
   /Fe:%OUT%\QuestLHSync.exe /link /NOLOGO /SUBSYSTEM:WINDOWS %OVR%\lib\win64\openvr_api.lib gdi32.lib user32.lib shell32.lib d3d11.lib dxgi.lib || exit /b 1
 copy /y %OVR%\bin\win64\openvr_api.dll %OUT%\ >nul
 echo built %OUT%\QuestLHSync.exe
@@ -34,7 +35,8 @@ if /i "%1"=="overlay" exit /b 0
 :installer
 if not exist build\installer mkdir build\installer
 if not exist out mkdir out
+rc /nologo /fo build\installer\fonts.res src\common\fonts.rc || exit /b 1
 cl /nologo /utf-8 /O2 /EHsc /std:c++17 /MT /W3 /DNOMINMAX /DWIN32_LEAN_AND_MEAN /DUNICODE /D_UNICODE /D_CRT_SECURE_NO_WARNINGS ^
-  /Fobuild\installer\ src\installer\installer_main.cpp ^
+  /Fobuild\installer\ src\installer\installer_main.cpp build\installer\fonts.res ^
   /Fe:out\LHSync-Installer.exe /link /NOLOGO /SUBSYSTEM:WINDOWS winhttp.lib gdi32.lib user32.lib dwmapi.lib || exit /b 1
 echo built out\LHSync-Installer.exe

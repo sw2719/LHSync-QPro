@@ -11,6 +11,18 @@ the complete text is in `third_party/openvr/LICENSE`.
 
 Source: https://github.com/ValveSoftware/openvr
 
+## Pretendard 1.3.9
+
+`third_party/pretendard` holds `Pretendard-Regular.otf` and `Pretendard-SemiBold.otf`
+from orioncactus/pretendard release `v1.3.9`, unmodified. The dashboard app and the
+installer carry them inside the exe and load them for themselves only.
+
+Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name Pretendard. Licensed under
+the SIL Open Font License, Version 1.1; the complete text is in
+`third_party/pretendard/LICENSE.txt`.
+
+Source: https://github.com/orioncactus/pretendard
+
 ## MinHook
 
 MinHook under `third_party/minhook` is Copyright (C) 2009-2017 Tsuda Kageyu,

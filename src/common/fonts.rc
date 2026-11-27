@@ -1,0 +1,5 @@
+// Pretendard, built into the dashboard app and the installer (see fonts.h). build.bat runs rc from the repository root.
+#include "fonts.h"
+
+QLHS_FONT_REGULAR RCDATA "third_party\\pretendard\\Pretendard-Regular.otf"
+QLHS_FONT_SEMIBOLD RCDATA "third_party\\pretendard\\Pretendard-SemiBold.otf"

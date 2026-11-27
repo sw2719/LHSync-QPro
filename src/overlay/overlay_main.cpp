@@ -21,6 +21,7 @@
 #include <openvr.h>
 
 #include "../common/qlhs_status.h"
+#include "../common/fonts.h"
 
 static const int W = 1280, H = 800, SS = 2;  // page size, supersampling
 
@@ -54,7 +55,7 @@ const uint32_t bg = 0x14161b, card = 0x1d2027, card2 = 0x252932, line = 0x30343e
 
 struct Font {
   HFONT f;
-  Font(int px, int weight, const wchar_t *face = L"Segoe UI") {
+  Font(int px, int weight, const wchar_t *face = QLHS_FACE) {
     f = CreateFontW(-px * SS, 0, 0, 0, weight, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                     ANTIALIASED_QUALITY, DEFAULT_PITCH, face);
   }
@@ -182,8 +183,8 @@ static void StateText(const QlhsStatus &s, bool stale, std::wstring &title, std:
 
 static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
   Painter p(cv);
-  Font h1(40, FW_SEMIBOLD, L"Segoe UI Semibold"), h2(22, FW_SEMIBOLD, L"Segoe UI Semibold"), body(21, FW_NORMAL),
-      small(17, FW_NORMAL), label(16, FW_SEMIBOLD, L"Segoe UI Semibold"), big(28, FW_SEMIBOLD, L"Segoe UI Semibold"),
+  Font h1(40, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), h2(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), body(21, FW_NORMAL),
+      small(17, FW_NORMAL), label(16, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), big(28, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD),
       mono(17, FW_NORMAL, L"Cascadia Mono");
   p.Rect(0, 0, W, H, col::bg);
 
@@ -195,7 +196,7 @@ static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
   uint32_t sc;
   StateText(s, stale, title, sub, sc);
   {
-    Font pill(22, FW_SEMIBOLD, L"Segoe UI Semibold");
+    Font pill(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD);
     HGDIOBJ of = SelectObject(cv.dc, pill.f);
     SIZE sz;
     GetTextExtentPoint32W(cv.dc, title.c_str(), (int)title.size(), &sz);
@@ -640,6 +641,7 @@ struct Dash {
 };
 
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
+  LoadBundledFonts();
   int argc = 0;
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (argc >= 3 && !wcscmp(argv[1], L"--preview")) {
