@@ -106,7 +106,11 @@ bool Optics::Load(const std::string &json, std::string *err) {
   if (!JParse(json, root)) { if (err) *err = "calibration isn't JSON"; return false; }
   const JVal *kind = root.get("kind");
   if (kind && kind->t == JVal::Str && kind->s == "steam_frame") return LoadFrame(root, err);
-  const JVal *cams = root.get("CameraCalibration");
+  // A separate root key makes older PC drivers reject Galaxy XR profiles
+  // instead of silently interpreting [fx,fy,cx,cy] as Meta's [f,cx,cy].
+  bool gxr_sensor = kind && kind->t == JVal::Str && kind->s == "galaxy_xr_sensor";
+  bool gxr = gxr_sensor || (kind && kind->t == JVal::Str && kind->s == "galaxy_xr");
+  const JVal *cams = root.get(gxr ? "GxrCameraCalibration" : "CameraCalibration");
   if (!cams || cams->t != JVal::Arr) { if (err) *err = "no CameraCalibration"; return false; }
   CamCal out[kMaxCam];
   int n = 0;
@@ -129,6 +133,17 @@ bool Optics::Load(const std::string &json, std::string *err) {
       for (int q = 0; q < 3; q++) k.R.m[r][q] = T[r * 4 + q];
     k.t = {T[3], T[7], T[11]};
     k.f = k.fy = pc[0]; k.cx = pc[1]; k.cy = pc[2];
+    // Measured Galaxy XR intrinsics retain separate horizontal/vertical focal
+    // lengths. Keep Meta's existing three-coefficient Pinhole layout unchanged.
+    const JVal *projection_model = proj->get("Model");
+    if (projection_model && projection_model->t == JVal::Str && projection_model->s == "PinholeXY") {
+      if (pc.size() != 4 || !std::isfinite(pc[0]) || !std::isfinite(pc[1]) ||
+          !std::isfinite(pc[2]) || !std::isfinite(pc[3]) || pc[0] <= 0 || pc[1] <= 0) {
+        if (err) *err = "PinholeXY requires finite [fx, fy, cx, cy] with positive focal lengths";
+        return false;
+      }
+      k.f = pc[0]; k.fy = pc[1]; k.cx = pc[2]; k.cy = pc[3];
+    }
     for (int j = 0; j < 6; j++) k.k[j] = dc[j];
     k.p[0] = dc[6]; k.p[1] = dc[7];
     k.ir = sensor && sensor->t == JVal::Str && sensor->s == "OV7251" ? kIR : 1.0;
@@ -139,7 +154,8 @@ bool Optics::Load(const std::string &json, std::string *err) {
   for (int i = 0; i < kMaxCam; i++) cams_[i] = out[i];
   const JVal *dev = root.get("Device"), *type = dev ? dev->get("DeviceType") : nullptr;
   device_ = type && type->t == JVal::Str ? type->s : "";
-  exact_time_ = false;
+  headset_ = gxr ? kGalaxyXR : kQuest;
+  exact_time_ = gxr_sensor;  // Backend converted QVR sensor BOOTTIME to daemon MONOTONIC.
   return true;
 }
 
@@ -213,6 +229,7 @@ bool Optics::LoadFrame(const JVal &root, std::string *err) {
   for (int i = 0; i < kMaxCam; i++) cams_[i] = out[i];
   const JVal *model = dc->get("model_number");
   device_ = model && model->t == JVal::Str ? model->s : "Steam Frame";
+  headset_ = kFrame;
   exact_time_ = true;
   return true;
 }
@@ -445,6 +462,8 @@ void PoseHist::Add(double t, const Quat &q, V3 p) {
 void PoseHist::Break(const PoseS &a, const PoseS &b) {
   brk_t_ = b.t;
   brk_what_ = Fmt("%.2f s, %.0f cm, %.1f deg", b.t - a.t, norm(b.p - a.p) * 100, QuatDeg(a.q, b.q));
+  brk_gap_ = b.t - a.t;
+  brk_dy_ = b.p.y - a.p.y;
   brk_id_++;
 }
 
@@ -576,6 +595,9 @@ bool StationsFile::Load(const std::string &path) {
   anchor_p = {p[0], p[1], p[2]};
   anchor_R = ToM3(QuatFromJ(aq));
   if (const JVal *lq = d.get("level")) level = ToM3(QuatFromJ(lq));
+  // a level kept before it was a mean: one reading's worth
+  if (const JVal *ln = d.get("level_n")) level_n = (int)ln->num();
+  else level_n = RotDeg(level) > 0 ? 1 : 0;
   if (const JVal *st = d.get("stations"))
     for (auto &kv : st->o) {
       if (const JVal *pos = kv.second.get("pos")) {
@@ -624,10 +646,10 @@ bool StationsFile::SaveAuto(const std::string &path) const {
       "its lighthouse universe at every start; this pins it. stations: each base station's pose in it; with three or "
       "more, the frame follows the best fit of them all. place: with two, the other's distance and height from the "
       "anchor (m) as the headset's cameras measured them. level: the turn that levels it with the headset's gravity, "
-      "found from the base stations' sightings. Delete to start over.\",\n", anchor.c_str());
+      "the mean of level_n readings of the base stations' sightings. Delete to start over.\",\n", anchor.c_str());
   s += Fmt(" \"anchor\": \"%s\",\n \"anchor_p\": [%.6f, %.6f, %.6f],\n \"anchor_q\": [%.6f, %.6f, %.6f, %.6f],\n"
-           " \"level\": [%.8f, %.8f, %.8f, %.8f],\n \"stations\": {", anchor.c_str(), anchor_p.x, anchor_p.y,
-           anchor_p.z, q.w, q.x, q.y, q.z, l.w, l.x, l.y, l.z);
+           " \"level\": [%.8f, %.8f, %.8f, %.8f],\n \"level_n\": %d,\n \"stations\": {", anchor.c_str(),
+           anchor_p.x, anchor_p.y, anchor_p.z, q.w, q.x, q.y, q.z, l.w, l.x, l.y, l.z, level_n);
   s += st + Fmt("},\n \"saved\": \"%s\"\n}\n", Now().c_str());
   return WriteFileAtomic(path, s);
 }
@@ -828,7 +850,7 @@ void Solver::Reset(const X4 &x) {
 
 void Solver::Clear() {
   std::lock_guard<std::mutex> g(m_);
-  rt_.clear(); rg_.clear(); ro_.clear(); rd_.clear(); rc_.clear(); rb_.clear();
+  rt_.clear(); rg_.clear(); ro_.clear(); rd_.clear(); rc_.clear(); rb_.clear(); ra_.clear();
   frames_.clear();
   has_x_ = has_anchor_ = has_acq_x_ = false;
   x_ = anchor_ = acq_x_ = X4{};
@@ -838,26 +860,32 @@ void Solver::Clear() {
   has_stat_ = false;
   acq_forced_ = acq_dim_ = false;
   starved_ = false;
+  dot_ = dot_said_ = 0;
   amb_state_ = 0;
   kept_said_ = -1e18;
+  held_h_.clear();  // another headset, or a reference frame pinned anew: the height held means nothing now
+  held_t_ = -1e18;
 }
 
-void Solver::Add(double t, V3 o, V3 d, double gt, int cam, bool bright) {
+void Solver::Add(double t, V3 o, V3 d, double gt, int cam, bool bright, double sr) {
   std::lock_guard<std::mutex> g(m_);
   rt_.push_back(t); ro_.push_back(o); rd_.push_back(d); rg_.push_back(gt); rc_.push_back(cam); rb_.push_back(bright);
+  ra_.push_back((float)sr);
 }
 
 void Solver::Replace(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
-                     const std::vector<double> &G, const std::vector<int> &C, const std::vector<char> &B) {
+                     const std::vector<double> &G, const std::vector<int> &C, const std::vector<char> &B,
+                     const std::vector<float> &A) {
   std::lock_guard<std::mutex> g(m_);
   size_t j = std::lower_bound(rt_.begin(), rt_.end(), from) - rt_.begin();
-  rt_.resize(j); ro_.resize(j); rd_.resize(j); rg_.resize(j); rc_.resize(j); rb_.resize(j);
+  rt_.resize(j); ro_.resize(j); rd_.resize(j); rg_.resize(j); rc_.resize(j); rb_.resize(j); ra_.resize(j);
   rt_.insert(rt_.end(), T.begin(), T.end());
   ro_.insert(ro_.end(), O.begin(), O.end());
   rd_.insert(rd_.end(), D.begin(), D.end());
   rg_.insert(rg_.end(), G.begin(), G.end());
   rc_.insert(rc_.end(), C.begin(), C.end());
   rb_.insert(rb_.end(), B.begin(), B.end());
+  ra_.insert(ra_.end(), A.begin(), A.end());
 }
 
 void Solver::SetChannel(const std::string &serial, int channel) {
@@ -895,6 +923,7 @@ Solver::Rays Solver::GetRays(double t0) {
     rg_.erase(rg_.begin(), rg_.begin() + j);
     rc_.erase(rc_.begin(), rc_.begin() + j);
     rb_.erase(rb_.begin(), rb_.begin() + j);
+    ra_.erase(ra_.begin(), ra_.begin() + j);
   }
   Rays r;
   size_t j = std::lower_bound(rt_.begin(), rt_.end(), t0) - rt_.begin();
@@ -904,6 +933,7 @@ Solver::Rays Solver::GetRays(double t0) {
   r.G.assign(rg_.begin() + j, rg_.end());
   r.C.assign(rc_.begin() + j, rc_.end());
   r.B.assign(rb_.begin() + j, rb_.end());
+  r.A.assign(ra_.begin() + j, ra_.end());
   return r;
 }
 
@@ -952,7 +982,7 @@ bool Solver::Triangulate(std::map<std::string, Seen> &out) {
     int k;
     double a;
     Nearest(P, Zq, r.O[n], r.D[n], k, a);
-    if (a < GATE) pick[k].push_back(n);
+    if (a < GATE && FromStation(r.A[n], P[k], r.O[n], dot_)) pick[k].push_back(n);
   }
   for (size_t k = 0; k < S.size(); k++) {
     if (pick[k].size() < 20) continue;
@@ -1046,7 +1076,7 @@ void Solver::Support(const X4 &x, const std::vector<V3> &S, const std::vector<V3
   for (size_t n = 0; n < r.size(); n++) {
     int k; double a;
     Nearest(P, Zq, r.O[n], r.D[n], k, a);
-    if (a < gate) cnt[k]++;
+    if (a < gate && (r.A.empty() || FromStation(r.A[n], P[k], r.O[n], dot_))) cnt[k]++;
   }
 }
 
@@ -1161,7 +1191,8 @@ Solver::FitR Solver::Fit(const X4 &x0, const std::vector<V3> &S, const std::vect
       continue;
     }
     Nearest(P, Zq, r.O[n], r.D[n], kk[n], a);
-    if (a < (r.B.empty() || r.B[n] ? gate : std::min(gate, dim_gate))) { use[n] = 1; m++; }
+    if (a < (r.B.empty() || r.B[n] ? gate : std::min(gate, dim_gate)) &&
+        (r.A.empty() || FromStation(r.A[n], P[kk[n]], r.O[n], dot_))) { use[n] = 1; m++; }
   }
   out.n = m;
   if (m < 15) return out;
@@ -1359,18 +1390,19 @@ void Solver::BatchSupport(const std::vector<X4> &H, const std::vector<V3> &S, co
         double v = fr[k] ? cs[k] : -2;
         if (v > bv) { bv = v; best = (int)k; }
       }
-      if (cs[best] > cg && fr[best]) o[best]++;
+      if (cs[best] > cg && fr[best] && (r.A.empty() || FromStation(r.A[n], P[best], r.O[n], dot_))) o[best]++;
     }
   }
 }
 
-bool Solver::Starved(const Rays &r) {
+bool Solver::Starved(const Rays &r) const {
+  if (dim_dots_) return !r.B.empty();
   size_t nb = 0;
   for (char b : r.B) nb += b != 0;
   return !r.B.empty() && r.size() >= 200 && nb * 20 < r.size();
 }
 
-Solver::Rays Solver::Bright(const Rays &r) {
+Solver::Rays Solver::Bright(const Rays &r) const {
   size_t nb = 0;
   for (char b : r.B) nb += b != 0;
   if (r.B.empty() || nb == r.size() || Starved(r)) return r;
@@ -1378,7 +1410,7 @@ Solver::Rays Solver::Bright(const Rays &r) {
   for (size_t n = 0; n < r.size(); n++) {
     if (!r.B[n]) continue;
     o.T.push_back(r.T[n]); o.G.push_back(r.G[n]); o.O.push_back(r.O[n]); o.D.push_back(r.D[n]);
-    o.C.push_back(r.C[n]); o.B.push_back(1);
+    o.C.push_back(r.C[n]); o.B.push_back(1); o.A.push_back(r.A[n]);
   }
   return o;
 }
@@ -1394,6 +1426,7 @@ Solver::Rays Solver::Thin(const Rays &r) {
   for (size_t n : keep) {
     o.T.push_back(r.T[n]); o.O.push_back(r.O[n]); o.D.push_back(r.D[n]);
     if (!r.B.empty()) o.B.push_back(r.B[n]);
+    if (!r.A.empty()) o.A.push_back(r.A[n]);
   }
   return o;
 }
@@ -1469,6 +1502,32 @@ bool Solver::Acquire(double now, X4 &best, int &bs, int &tight) {
   return true;
 }
 
+bool Solver::KeptHeight(double &h) const {
+  double best = 0;
+  int bin = 0;
+  for (auto &kv : held_h_)
+    if (kv.second > best) { best = kv.second; bin = kv.first; }
+  h = bin * kHeightBin;
+  return best >= kHeightKeep;
+}
+
+bool Solver::OnLamp(const X4 &x, const Rays &r, std::string &which) const {
+  std::vector<std::string> keys;
+  std::vector<V3> S, Z, P, Zq;
+  Stations(keys, S, Z);
+  Predict(x, S, Z, P, Zq);
+  std::vector<int> fit(S.size(), 0), big(S.size(), 0);
+  for (size_t n = 0; n < r.size(); n++) {
+    int k;
+    double a;
+    Nearest(P, Zq, r.O[n], r.D[n], k, a);
+    if (a < INLIER) (FromStation(r.A[n], P[k], r.O[n], dot_) ? fit : big)[k]++;
+  }
+  for (size_t k = 0; k < S.size(); k++)
+    if (big[k] > 2 * fit[k] + 5) { which = keys[k]; return true; }
+  return false;
+}
+
 int Solver::ThinnedScore(const X4 &x, double now) {
   std::vector<std::string> keys;
   std::vector<V3> S, Z;
@@ -1518,8 +1577,11 @@ int Solver::BodyFavours(const X4 &a, const X4 &b, double &da, double &db, std::s
   }
   // the two kinds of evidence pointing opposite ways say neither is to be trusted (devices carried about without the
   // head, or lying in the room: their motion correlates by chance, +0.23 against -0.24 flipped a well supported fit to
-  // its mirror, seven metres away, for a minute): the current fit stays
-  if (by_motion && by_place && by_motion != by_place) {
+  // its mirror, seven metres away, for a minute): the current fit stays. Their distance leaning one way is enough for
+  // that (0.5 m from the head against 1.3 m, short of kBodyGap, let +0.23 against -0.23 flip a fit to its mirror)
+  int lean = std::isfinite(da) && std::isfinite(db) && std::min(da, db) < kBodyNear && std::fabs(da - db) > kBodyLean
+                 ? (da < db ? 1 : 2) : 0;
+  if (by_motion && lean && by_motion != lean) {
     how = Fmt("the lighthouse devices worn or held disagree with themselves (their motion %+.2f against %+.2f, their "
               "distance from the head %s against %s)", ma, mb, Meters(da).c_str(), Meters(db).c_str());
     return 0;
@@ -1591,10 +1653,23 @@ void Solver::CheckMirror(X4 &best, int &bs, const std::vector<V3> &S, const std:
 }
 
 // the HMD pose stream broke: the Quest's space may have changed under the older sightings (boundary reset)
-void Solver::PoseBreak(double t) {
+void Solver::PoseBreak(double t, double dy) {
   brk_ = since_ = std::max(since_, t);
   last_acq_ = -1e18;
   has_acq_x_ = false;
+  // the headset space moved up dy (a floor set anew): the fit's height goes with it; by an unknown height (NAN), the
+  // height held means nothing now
+  if (std::isnan(dy)) {
+    held_h_.clear();
+    held_t_ = -1e18;
+    return;
+  }
+  int d = (int)std::lround(dy / kHeightBin);
+  if (d) {
+    std::map<int, double> h;
+    for (auto &kv : held_h_) h[kv.first + d] = kv.second;
+    held_h_.swap(h);
+  }
 }
 
 // ================================================================ station identity
@@ -2106,6 +2181,8 @@ StepStat Solver::Step(double /*now*/) {
   double now = seen_ = newest;
   starved_ = Starved(GetRays(std::max(now - ACQ_WIN, since_)));
   StepStat st;
+  std::vector<double> sz;  // sr * m
+  int big = 0;
   if (!S.empty() && has_x_) {
     Rays r = GetRays(std::max(now - WIN, since_));
     if (r.size()) {
@@ -2114,16 +2191,25 @@ StepStat Solver::Step(double /*now*/) {
       std::vector<int> k(r.size());
       std::vector<double> ak(r.size());
       for (size_t n = 0; n < r.size(); n++) Nearest(P, Zq, r.O[n], r.D[n], k[n], ak[n]);
-      for (size_t kk = 0; kk < S.size(); kk++) {  // a station's recent sightings moved away from its older ones:
-        std::vector<double> rec, old;          // the Quest's tracking jumped, forget the older sightings
+      // a station's recent sightings moved away from its older ones: the Quest's tracking jumped, forget the older
+      // sightings. Not while another station's recent ones still fit as before: the tracking moving moves them all,
+      // a stray spot next to one station only that one (from a still head, a spot 1.4-1.9 deg off the shelf station
+      // took 13 of its 21 sightings over 4 s while the desk station's 53 fit at 0.12 deg: the fit made anew on those
+      // 4 s stood 10 cm off for 80 s)
+      bool jumped = false, kept = false;
+      for (size_t kk = 0; kk < S.size(); kk++) {
+        std::vector<double> rec, old;
         for (size_t n = 0; n < r.size(); n++)
           if (k[n] == (int)kk && ak[n] < (r.B[n] ? GATE : DimGate())) (r.T[n] > now - 4 ? rec : old).push_back(ak[n]);
-        if (rec.size() >= 20 && old.size() >= 20 && Median(rec) - Median(old) > JUMP) {
-          since_ = now - 4;
-          st.jump = true;
-          r = GetRays(since_);
-          break;
-        }
+        if (rec.size() < 20 || old.size() < 20) continue;
+        double dm = Median(rec) - Median(old);
+        if (dm > JUMP) jumped = true;
+        else if (dm < JUMP / 2) kept = true;
+      }
+      if (jumped && !kept) {
+        since_ = now - 4;
+        st.jump = true;
+        r = GetRays(since_);
       }
       FitR f = Fit(x_, S, Z, r, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
       if (f.ok) {
@@ -2142,6 +2228,11 @@ StepStat Solver::Step(double /*now*/) {
           in.push_back(a);
           double &l = st.last[keys[kk]];
           l = std::max(l, r.T[n]);
+          if (r.B[n] && !r.A.empty()) {
+            double d = norm(P[kk] - r.O[n]);
+            if (r.A[n] * d * d <= kMaxSource) sz.push_back(r.A[n] * d);
+            else big++;
+          }
         }
       }
       st.n = f.n;
@@ -2164,12 +2255,30 @@ StepStat Solver::Step(double /*now*/) {
     for (auto &kv : st.per) c.push_back(kv.second);
     locked = Score(c) >= 10;
   }
+  if (has_x_ && locked && st.cond) {  // the height the fit holds, by time
+    double dt = std::min(now - held_t_, 2.0);
+    if (dt > 0) held_h_[(int)std::lround(x_[2] / kHeightBin)] += dt;
+  }
+  held_t_ = now;
+  if (locked && sz.size() >= 200 && sz.size() >= 4u * big) {
+    std::nth_element(sz.begin(), sz.begin() + sz.size() * 9 / 10, sz.end());
+    double v = sz[sz.size() * 9 / 10];
+    if (!(std::fabs(v / dot_said_ - 1) < 0.25)) {
+      dot_said_ = v;
+      log_(Fmt("base stations' dots: %.2e sr m (90%% of %d sightings); blobs over twice that, and %.0f cm^2, are lamps",
+               v, (int)sz.size(), kMaxSource * 1e4));
+    }
+    dot_ = v;
+  }
   if (now - last_acq_ > (locked ? 10 : 3)) {
     last_acq_ = now;
     X4 xa;
     int sa, tight;
     if (Acquire(now, xa, sa, tight)) {
-      int cur = has_x_ ? ThinnedScore(x_, now) : 0;
+      Rays ra = Bright(GetRays(std::max(now - ACQ_WIN, since_)));
+      std::string lamp, lamp_c;
+      bool on_lamp = OnLamp(xa, ra, lamp), cur_lamp = has_x_ && OnLamp(x_, ra, lamp_c);
+      int cur = has_x_ && !cur_lamp ? ThinnedScore(x_, now) : 0;
       st.has_acq = true; st.acq_sa = sa; st.acq_cur = cur; st.acq_tight = tight;
       // the mirror check's flip has the worn devices for evidence as well: half the support will do. A fit far off the
       // current one (four stations in a square fit about as well turned by 90 deg) goes by the worn or held devices
@@ -2182,15 +2291,37 @@ StepStat Solver::Step(double /*now*/) {
       int fav = far ? BodyFavours(xa, x_, dn, dc, how) : 0;
       int need = far && !fav ? 2 * ACQ : ACQ;
       bool enough = sa >= k * need || tight >= k * TIGHT_N || (acq_forced_ && sa >= k * ACQ / 2);
-      // ... unless every station holds the current fit: then only they do. The thinned support above is the last
+      // The height decides first: a candidate off the kept height doesn't take over without the worn devices for it
+      // (lamps line up with a wrong alignment at any height; a head that sat still leaves the held fit's thinned
+      // support a handful), and if a wrong fit got in, one at the kept height takes it back on plain support
+      double hk = 0;
+      bool kept = KeptHeight(hk);
+      bool off_a = kept && std::fabs(xa[2] - hk) > kHeightTol, off_c = kept && has_x_ && std::fabs(x_[2] - hk) > kHeightTol;
+      bool back = off_c && !off_a;
+      // ... and unless every station holds the current fit: then only they do. The thinned support above is the last
       // ACQ_WIN s from distinct head cells, and a head that sat still for it leaves a fit three stations held for
       // minutes a handful (a lit session: 4 and 5, against 16 and 20 for a wrong fit 7 of whose sightings, on lamps,
-      // were tight, and which left one station with none). A pose break, which a moved headset space comes with, or a
-      // station seen too little lets acquisition go as before; so does a two-station room
+      // were tight, and which left one station with none). A pose break, which a moved headset space comes with, a
+      // station seen too little or a fit back at the kept height lets acquisition go as before; so does a
+      // two-station room
       int held = 0;
       for (auto &kv : st.per) held += kv.second >= kHeldN;
-      bool holds = far && fav != 1 && S.size() >= 3 && held == (int)S.size();
-      if (!enough || !(sa > 2 * cur + 5 || acq_forced_)) {
+      bool holds = far && !back && fav != 1 && S.size() >= 3 && held == (int)S.size();
+      bool wins = back ? (sa >= k * ACQ || tight >= k * TIGHT_N) && sa > 2 * cur + 5
+                       : enough && (sa > 2 * cur + 5 || acq_forced_);
+      if (!wins) {
+      } else if (on_lamp) {
+        if (now - kept_said_ > 60) {
+          kept_said_ = now;
+          log_(Fmt("acquisition: yaw %+.1f deg (support %d, was %d) would put %s on a lamp: the current fit stays",
+                   xa[0] * kDeg, sa, cur, lamp.c_str()));
+        }
+      } else if (off_a && fav != 1) {
+        if (now - kept_said_ > 60) {
+          kept_said_ = now;
+          log_(Fmt("acquisition: yaw %+.1f deg (support %d, was %d) would fit as well, but at %.2f m high against the "
+                   "%.2f m the fit has held: the current fit stays", xa[0] * kDeg, sa, cur, xa[2], hk));
+        }
       } else if (fav == 2 || holds) {
         if (now - kept_said_ > 60) {
           kept_said_ = now;
@@ -2201,8 +2332,10 @@ StepStat Solver::Step(double /*now*/) {
                    fav == 2 ? how.c_str() : Fmt("every station holds it (%s sightings)", per.c_str()).c_str()));
         }
       } else {
-        log_(Fmt("acquired: yaw %+.2f deg t [%.3f %.3f %.3f] support %d (%d within %.1f deg, was %d)%s", xa[0] * kDeg, xa[1],
-                 xa[2], xa[3], sa, tight, TIGHT_DEG, cur, acq_forced_ ? ", by the mirror check" : ""));
+        log_(Fmt("acquired: yaw %+.2f deg t [%.3f %.3f %.3f] support %d (%d within %.1f deg, was %d)%s%s%s",
+                 xa[0] * kDeg, xa[1], xa[2], xa[3], sa, tight, TIGHT_DEG, cur,
+                 acq_forced_ ? ", by the mirror check" : "", back ? ", back at the height the fit has held" : "",
+                 cur_lamp ? (", the old fit had " + lamp_c + " on a lamp").c_str() : ""));
         Reset(xa);
         since_ = brk_;
       }
@@ -2315,7 +2448,7 @@ bool Solver::LevelAxis(V3 pivot, V3 axis, AxisR &out) {
     for (size_t n = 0; n < r.size(); n++)
       if (r.T[n] >= t0 + (t1 - t0) * q / 4 && r.T[n] < t0 + (t1 - t0) * (q + 1) / 4 + (q == 3 ? 1 : 0)) {
         s.T.push_back(r.T[n]); s.G.push_back(r.G[n]); s.O.push_back(r.O[n]); s.D.push_back(r.D[n]);
-        s.C.push_back(r.C[n]); s.B.push_back(r.B[n]);
+        s.C.push_back(r.C[n]); s.B.push_back(r.B[n]); s.A.push_back(r.A[n]);
       }
     double th;
     if (s.size() >= 50 && fit(s, th, nullptr)) ts.push_back(th);
@@ -2337,8 +2470,8 @@ void Solver::Relevel(const X4 &x) {
 }
 
 // ================================================================ timing
-void Timing::Record(double tg, V3 od, V3 dd, double hg, int cam, bool bright) {
-  rec_.push_back({tg, od, dd, hg, cam, bright});
+void Timing::Record(double tg, V3 od, V3 dd, double hg, int cam, bool bright, double sr) {
+  rec_.push_back({tg, od, dd, hg, cam, bright, (float)sr});
   while (!rec_.empty() && (rec_.front().tg < tg - 120 || rec_.size() > 20000)) rec_.pop_front();
 }
 
@@ -2347,7 +2480,7 @@ void Timing::Record(double tg, V3 od, V3 dd, double hg, int cam, bool bright) {
 // pulled estimates toward it (3 ms instead of ~18 right after a seed). IRLS Gauss-Newton, Cauchy 0.3 deg, a weak pull
 // toward the start for directions the sightings don't pin. False unless both stations have slow sightings.
 static bool RefitSlow(X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, const std::vector<V3> &O,
-                      const std::vector<V3> &D) {
+                      const std::vector<V3> &D, const std::vector<float> &A, double lim) {
   if (S.size() < 2 || O.size() < 30) return false;
   const X4 x0 = x;
   std::vector<V3> P, Zq;
@@ -2359,7 +2492,7 @@ static bool RefitSlow(X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z,
     int k;
     double a;
     Solver::Nearest(P, Zq, O[i], D[i], k, a);
-    if (!(a < 1.0)) continue;
+    if (!(a < 1.0) || !FromStation(A[i], P[k], O[i], lim)) continue;
     use.push_back(i);
     ks.push_back(k);
     per[k]++;
@@ -2436,14 +2569,14 @@ static bool RefitSlow(X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z,
 // later estimate searches near the current timing, and the whole range when its minimum lies at that search's edge:
 // a timing saved far off (a Frame's at -6.2 ms) could otherwise never move
 bool Timing::Estimate(const PoseHist &poses, const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, double cur,
-                      bool wide, double &best, int &n, Split &sp) {
+                      bool wide, double &best, int &n, Split &sp, double lim) {
   bool edge = false;
-  if (Search(poses, x, S, Z, cur, wide, best, n, sp, edge)) return true;
-  return !wide && edge && Search(poses, x, S, Z, cur, true, best, n, sp, edge);
+  if (Search(poses, x, S, Z, cur, wide, best, n, sp, edge, lim)) return true;
+  return !wide && edge && Search(poses, x, S, Z, cur, true, best, n, sp, edge, lim);
 }
 
 bool Timing::Search(const PoseHist &poses, const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, double cur,
-                    bool wide, double &best, int &n, Split &sp, bool &edge) {
+                    bool wide, double &best, int &n, Split &sp, bool &edge, double lim) {
   const double nan = std::numeric_limits<double>::quiet_NaN();
   sp = {nan, nan, 0, 0, nan};
   edge = false;
@@ -2452,6 +2585,7 @@ bool Timing::Search(const PoseHist &poses, const X4 &x, const std::vector<V3> &S
   double lo = wide ? -0.04 : cur - 0.015, hi = wide ? 0.10 : cur + 0.015, step = wide ? 0.0025 : 0.001;
   std::vector<const Rec *> fast;
   std::vector<V3> so, sd;
+  std::vector<float> sa;
   double newest = rec_.back().tg;
   for (auto &r : rec_) {
     if (r.tg < newest - 120) continue;
@@ -2459,7 +2593,11 @@ bool Timing::Search(const PoseHist &poses, const X4 &x, const std::vector<V3> &S
     M3 R; V3 p;
     if (!poses.Speed(r.tg - cur, w)) continue;
     if (w < 10) {
-      if (!poses.Still(r.tg - cur) && poses.At(r.tg - cur, R, p)) { so.push_back(p + R * r.od); sd.push_back(R * r.dd); }
+      if (!poses.Still(r.tg - cur) && poses.At(r.tg - cur, R, p)) {
+        so.push_back(p + R * r.od);
+        sd.push_back(R * r.dd);
+        sa.push_back(r.sr);
+      }
       continue;
     }
     if (w < 15 || w > 150) continue;
@@ -2467,7 +2605,7 @@ bool Timing::Search(const PoseHist &poses, const X4 &x, const std::vector<V3> &S
     fast.push_back(&r);
   }
   X4 xs = x;
-  if (!RefitSlow(xs, S, Z, so, sd)) return false;
+  if (!RefitSlow(xs, S, Z, so, sd, sa, lim)) return false;
   std::vector<V3> P, Zq;
   Solver::Predict(xs, S, Z, P, Zq);
   // only sightings of a base station count: other lights would pad n and flatten the error curve. kNearDeg is wide
@@ -2478,7 +2616,7 @@ bool Timing::Search(const PoseHist &poses, const X4 &x, const std::vector<V3> &S
     if (!poses.At(r->tg - cur, R, p)) continue;
     int k; double a;
     Solver::Nearest(P, Zq, p + R * r->od, R * r->dd, k, a);
-    if (std::isfinite(a) && a < kNearDeg) near.push_back(r);
+    if (std::isfinite(a) && a < kNearDeg && FromStation(r->sr, P[k], p + R * r->od, lim)) near.push_back(r);
   }
   fast.swap(near);
   n = (int)fast.size();
@@ -2580,6 +2718,7 @@ void Sync::Retime(double old_e, double new_e) {
   std::vector<V3> O, D;
   std::vector<int> C;
   std::vector<char> B;
+  std::vector<float> A;
   for (auto &r : rec) {
     double t = r.tg - new_e, w;
     M3 R;
@@ -2591,8 +2730,9 @@ void Sync::Retime(double old_e, double new_e) {
     G.push_back(r.hg);
     C.push_back(r.cam);
     B.push_back(r.bright);
+    A.push_back(r.sr);
   }
-  solver_.Replace(rec.front().tg - old_e, T, O, D, G, C, B);
+  solver_.Replace(rec.front().tg - old_e, T, O, D, G, C, B, A);
 }
 
 static std::string Join(const std::string &dir, const char *name) {
@@ -2722,8 +2862,9 @@ bool Sync::SetCalibration(const std::string &json, std::string *err) {
   have_optics_ = true;
   std::string left_out = optics_.Unused();
   if (!left_out.empty()) log_("cameras " + left_out + " left out: they look down, the base stations hang above");
-  // a Quest's frame period is one of two, the Frame's is learned from its frames
-  grid_quest_ = !optics_.exact_time() && !cfg_.learn_grid;
+  // a Quest's frame period is one of two, the other headsets' are learned from their frames
+  grid_quest_ = optics_.headset() == Optics::kQuest && !cfg_.learn_grid;
+  solver_.SetDimDots(optics_.headset() == Optics::kFrame);
   grid_ = FrameGrid(grid_quest_);
   grid_logged_.clear();
   return true;
@@ -2749,6 +2890,13 @@ void Sync::SetStreamer(const std::string &system) {
   }
 }
 
+std::string HeadsetId(const std::string &serial) {
+  if (serial.empty() || serial == "unknown") return "";
+  uint32_t h = 2166136261u;  // FNV-1a
+  for (unsigned char c : serial) { h ^= c; h *= 16777619u; }
+  return Fmt("%08x", h);
+}
+
 // "Steam-Frame-1a2b3c4d": the model for the eye, a hash of the serial to tell two of a kind apart
 void Sync::SetHeadset(const std::string &serial, const std::string &model) {
   std::string name;
@@ -2758,9 +2906,7 @@ void Sync::SetHeadset(const std::string &serial, const std::string &model) {
   }
   while (!name.empty() && name.back() == '-') name.pop_back();
   if (name.empty()) name = "headset";
-  uint32_t h = 2166136261u;  // FNV-1a
-  for (unsigned char c : serial) { h ^= c; h *= 16777619u; }
-  std::string key = serial.empty() || serial == "unknown" ? name : Fmt("%s-%08x", name.c_str(), h);
+  std::string id = HeadsetId(serial), key = id.empty() ? name : name + "-" + id;
   std::lock_guard<std::mutex> g(hs_m_);
   hs_pending_ = key;
   hs_new_ = true;
@@ -2982,8 +3128,8 @@ void Sync::OnLine(double pc, const char *line) {
   double hs = tus / 1e6;
   if (cfg_.arrival_clock) clock_.AddArrival(pc, hs);
   double lag = 0;
-  // the Frame stamps its frames itself; the Quest's are when lhsight found them, the grid takes the poll lag off. On
-  // the Frame the grid still learns the frame period, for the channel check
+  // the Frame stamps its frames itself, and so does a Galaxy XR with sensor stamps; the Quest's are when lhsight found
+  // them, the grid takes the poll lag off. With exact times the grid still learns the frame period, for the channel check
   bool grid_lag = nb >= 0 && grid_.Lag(cam, hs, lag);
   if (optics_.exact_time()) lag = 0;
   bool have_lag = nb >= 0 && (optics_.exact_time() || grid_lag);
@@ -3058,9 +3204,13 @@ void Sync::Use(const Shot &f) {
   for (const Spot &b : bl) {
     int x10 = b.x10, y10 = b.y10, npx = b.npx;
     if (npx > kMaxPx) { spots_.big++; continue; }
-    V3 o, d;
+    V3 o, d, o1, d1, o2, d2;
     if (!optics_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 - 0.5, o, d)) { spots_.other++; continue; }
-    if (have_lag && cfg_.learn_timing) timing_.Record(grid_pc, o, d, hg, cam, b.peak >= kBright);
+    double sr = 0;
+    if (optics_.Ray(cam, x10 / 10.0 + 0.5, y10 / 10.0 - 0.5, o1, d1) &&
+        optics_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 + 0.5, o2, d2))
+      sr = npx * norm(cross(d1 - d, d2 - d));
+    if (have_lag && cfg_.learn_timing) timing_.Record(grid_pc, o, d, hg, cam, b.peak >= kBright, sr);
     if (g_ray_dump) {
       V3 O = p + R * o, D = R * d;
       fprintf(g_ray_dump, "R %.6f %d %.6f %.6f %.6f %.7f %.7f %.7f %.6f %.6f %.6f %.1f %d\n", t, cam, O.x, O.y, O.z, D.x,
@@ -3068,7 +3218,7 @@ void Sync::Use(const Shot &f) {
     }
     if (w > kWmax) { spots_.fast++; continue; }
     bool bright = b.peak >= kBright;
-    solver_.Add(t, p + R * o, R * d, hg, cam, bright);  // dim ones too: they tell when the room is too light
+    solver_.Add(t, p + R * o, R * d, hg, cam, bright, sr);  // dim ones too: they tell when the room is too light
     if (bright || solver_.starved()) spots_.used++;
     else spots_.dim++;
   }
@@ -3131,15 +3281,29 @@ bool Sync::GravityFrame(M3 &C, M3 &turn, std::string &key) {
 // knows gravity: level the frame by it whenever the sightings pin its tilt (Solver::Level), and keep the level in
 // stations.json. A measured frame is the user's own and stays as it is. A wrong alignment (two stations swapped) can
 // be levelled into fitting three stations too, so only a settled one whose worn or held devices sit at the head counts.
+// The tilt between the frame and the headset's gravity doesn't change, but one reading of it (five minutes of
+// sightings) is off by 0.15 deg, and the next one 0.2 deg away: each one moves the level by its share of all the
+// readings so far (up to kLevelMemory), so the level settles instead of following the last reading. One further from
+// it than kLevelJump says the level moved (SteamVR re-solved its base stations): it is taken whole and starts over.
 void Sync::LevelStep(const std::map<std::string, std::pair<V3, M3>> &raw, double now) {
   if (!sfile_.autogen || frame_.ok() != 1 || !solver_.has_x() || now - lock_time_ < kLevelSettle) return;
   if (!(BodyDist(solver_.x()) < kLevelBody)) return;
   Solver::LevelR lv;
   if (!solver_.Level(sfile_.anchor_p, lv)) return;
   double step = RotDeg(lv.tilt);
-  M3 L = lv.tilt * sfile_.level;
-  if (step < 0.05 || RotDeg(L) > kMaxRot) return;  // within the noise; or past what a level can be
+  if (RotDeg(lv.tilt * sfile_.level) > kMaxRot) return;  // past what a level can be
+  bool moved = sfile_.level_n > 0 && step > kLevelJump;
+  if (!moved && sfile_.level_n > 0 && now - level_read_ < kLevelEvery) return;  // a move is followed at once
+  level_read_ = now;
+  int n = moved ? 0 : std::min(sfile_.level_n, kLevelMemory - 1);
+  double share = 1.0 / (n + 1);
+  Quat q = ToQuat(lv.tilt);  // the reading's share of its turn, about the same axis
+  double half = std::atan2(std::sqrt(q.x * q.x + q.y * q.y + q.z * q.z), q.w), s = std::sin(half * share);
+  double k = half > 1e-12 ? s / std::sin(half) : share;
+  M3 part = ToM3(Quat{std::cos(half * share), q.x * k, q.y * k, q.z * k});
+  M3 L = part * sfile_.level;
   sfile_.level = L;
+  sfile_.level_n = n + 1;
   sfile_.SaveAuto(Join(cfg_.dir, "stations.json"));
   frame_.Update(raw);
   for (auto &kv : raw) {
@@ -3147,9 +3311,19 @@ void Sync::LevelStep(const std::map<std::string, std::pair<V3, M3>> &raw, double
     frame_.Apply(kv.second.first, kv.second.second, p, R);
     solver_.SetStation(kv.first, p, R);
   }
-  solver_.Relevel(lv.x);
-  log_(Fmt("lighthouse frame levelled with the headset: tilted %.2f deg (%.2f deg in all), %d base stations within "
-           "%.2f deg", step, RotDeg(L), lv.stations, lv.med));
+  X4 x = solver_.x();  // the alignment as far toward the reading's as the level went
+  x[0] += share * Wrap(lv.x[0] - x[0]);
+  for (int i = 1; i < 4; i++) x[i] += share * (lv.x[i] - x[i]);
+  solver_.Relevel(x);
+  Rec(now, "I level3 %.4f %.4f %d %.4f", step, step * share, sfile_.level_n, lv.med);
+  if (moved)
+    log_(Fmt("lighthouse frame levelled with the headset: tilted %.2f deg, too far from the level so far to be its "
+             "scatter: the level moved, its mean starts over (%.2f deg in all), %d base stations within %.2f deg", step,
+             RotDeg(L), lv.stations, lv.med));
+  else if (step * share >= 0.02)
+    log_(Fmt("lighthouse frame levelled with the headset: tilted %.2f deg, 1/%d of the %.2f deg this reading "
+             "says (%.2f deg in all), %d base stations within %.2f deg", step * share, n + 1, step, RotDeg(L),
+             lv.stations, lv.med));
 }
 
 // An automatic frame takes its stations' poses in it once three show up (Frame::Layout follows them from then on) and
@@ -3179,6 +3353,7 @@ void Sync::LayoutStep(const std::map<std::string, std::pair<V3, M3>> &raw, doubl
     sfile_.ref.clear();
     sfile_.ref.insert(raw.begin(), raw.end());
     sfile_.level = M3();  // SteamVR's frame as it is now: its level is found again
+    sfile_.level_n = 0;
     sfile_.SaveAuto(Join(cfg_.dir, "stations.json"));
     bad_since_ = tilt_since_ = -1;
     left_since_ = now;
@@ -3315,7 +3490,7 @@ void Sync::LevelCheck(double now) {
 }
 
 // two stations have 10 sightings that fit
-static bool Locked(bool has_x, const StepStat &st) {
+static bool TwoFit(bool has_x, const StepStat &st) {
   if (!has_x || !st.has_per) return false;
   std::vector<int> c;
   for (auto &kv : st.per) c.push_back(kv.second);
@@ -3327,10 +3502,17 @@ Transform Sync::Tick(double now) {
   ApplyHeadset();
   if (now - last_step_ >= 1.0) {
     last_step_ = now;
+    bool broke = false;
     int b = poses_.brk_id();
     if (b != brk_seen_) {
       brk_seen_ = b;
-      solver_.PoseBreak(poses_.brk_t());
+      broke = true;
+      // a jump from one pose to the next is the headset space moving, up by the head's jump; after a gap the head
+      // may have moved itself (stood up) and the floor may have been set anew (the boundary redone while the poses
+      // stopped): how far the headset space moved up is unknown
+      double gap, dy;
+      poses_.brk_jump(gap, dy);
+      solver_.PoseBreak(poses_.brk_t(), gap < kBrkJumpGap ? dy : NAN);
       log_("HMD pose break (" + poses_.brk_what() + "): older sightings dropped, acquiring");
     }
     std::map<std::string, std::pair<V3, M3>> raw;
@@ -3357,6 +3539,7 @@ Transform Sync::Tick(double now) {
         sfile_.anchor_p = a.first;
         sfile_.anchor_R = a.second;
         sfile_.level = M3();  // SteamVR's frame as it is now: its level is found again
+        sfile_.level_n = 0;
         sfile_.SaveAuto(Join(cfg_.dir, "stations.json"));
         log_("anchor " + sfile_.anchor + " moved: reference frame reset");
       }
@@ -3430,14 +3613,26 @@ Transform Sync::Tick(double now) {
       }
     }
     StepStat st = solver_.Step(now);
-    if (solver_.resets() != resets_seen_) { resets_seen_ = solver_.resets(); lock_time_ = now; }
+    bool reset = solver_.resets() != resets_seen_;
+    if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }
+    if (reset || broke) pinned_ = false;  // a new fit, or the headset space may have moved: what's applied is no hold
+    if (st.cond) pinned_ = true;
+    hold_ = pinned_ && !st.cond;
+    // locked: two stations have 10 sightings that fit. It holds while one still has: a station out of view for WIN
+    // is no misfit. A pose break, a jump in the Quest's tracking or a new fit ends it
+    {
+      int best = 0;
+      for (auto &kv : st.per) best = std::max(best, kv.second);
+      locked_ = TwoFit(solver_.has_x(), st) ||
+                (locked_ && !broke && !reset && !st.jump && solver_.has_x() && st.has_per && best >= 10);
+    }
     {
       std::lock_guard<std::mutex> g(st_m_);
       last_st_ = st;
       has_last_st_ = true;
     }
     // not acquired: what became of the cameras' bright spots, after a minute and then every 5
-    if (Locked(solver_.has_x(), st)) sum_t_ = -1;
+    if (locked_) sum_t_ = -1;
     else {
       Spots sp = spots();
       if (sum_t_ < 0) { sum_t_ = now; sum_sp_ = sp; sum_n_ = 0; }
@@ -3455,7 +3650,7 @@ Transform Sync::Tick(double now) {
           solver_.has_x() ? Fmt("%+.4f %.4f %.4f %.4f", x[0] * kDeg, x[1], x[2], x[3]).c_str() : "-", st.n,
           st.has_med ? Fmt("%.4f", st.med).c_str() : "None", per.c_str(), st.cond ? " cond" : "", st.jump ? " JUMP" : "");
     }
-    if (Locked(solver_.has_x(), st) && st.cond && st.has_med && st.med < 0.3 && now - last_save_ > 10) {
+    if (TwoFit(solver_.has_x(), st) && st.cond && st.has_med && st.med < 0.3 && now - last_save_ > 10) {
       last_save_ = now;
       SaveState(x, cs);
     }
@@ -3473,7 +3668,7 @@ Transform Sync::Tick(double now) {
       double cur = expo_;
       {
         std::lock_guard<std::mutex> g(net_);
-        ok = timing_.Estimate(poses_, x, S, Z, cur, !timing_learned_, best, n, sp);
+        ok = timing_.Estimate(poses_, x, S, Z, cur, !timing_learned_, best, n, sp, solver_.dot_size());
       }
       if (!ok && std::isfinite(sp.left) && now - split_said_ >= 300) {
         split_said_ = now;
@@ -3514,21 +3709,22 @@ Transform Sync::Tick(double now) {
       last_level_ = now;
       LevelStep(raw, now);
     }
-    if (now - last_place_ >= kPlaceEvery && Locked(solver_.has_x(), st) && st.cond) {
+    if (now - last_place_ >= kPlaceEvery && TwoFit(solver_.has_x(), st) && st.cond) {
       last_place_ = now;
       PlaceStep(raw, now);
     }
-    if (now - last_check_ >= 60 && Locked(solver_.has_x(), st) && st.cond) {
+    if (now - last_check_ >= 60 && TwoFit(solver_.has_x(), st) && st.cond) {
       last_check_ = now;
       LevelCheck(now);
     }
   }
-  // slew toward the solution, faster while the head turns or walks (kSlew*), jump if far (acquisition)
+  // slew toward the solution, faster while the head turns or walks (kSlew*), jump if far (acquisition); hold while
+  // the fit doesn't pin every DOF (hold_)
   Transform out;
   if (!solver_.has_x()) return out;
   X4 x = solver_.x();
   if (!have_applied_) { applied_ = x; have_applied_ = true; }
-  else if (!paused_) {
+  else if (!paused_ && !hold_) {
     V3 h{0, 1.5, 0};
     double th, w = 0, v = 0;
     if (poses_.Latest(h, &th)) {
@@ -3608,7 +3804,7 @@ Sync::Status Sync::GetStatus(double now) {
   s.cond = st.cond;
   s.n = st.n;
   s.med = st.has_med ? st.med : -1;
-  s.locked = Locked(s.has_x, st);
+  s.locked = s.has_x && locked_;
   s.locked_for = lock_time_ >= 0 ? now - lock_time_ : -1;
   if (s.has_x && have_applied_) {
     V3 h{0, 1.5, 0};
