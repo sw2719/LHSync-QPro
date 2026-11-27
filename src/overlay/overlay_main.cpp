@@ -190,7 +190,7 @@ static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
 
   // header
   int tw = p.Text(48, 34, L"LHSync", h1, col::text);
-  p.Text(48 + tw + 14, 50, L"based on QuestLHSync by CreoleVR", h2, col::faint);
+  p.Text(48 + tw + 14, 50, L"fork by sw2719, based on QuestLHSync", h2, col::faint);
   p.Text(50, 88, L"Lighthouse tracking aligned to your headset, from its own cameras", small, col::dim);
   std::wstring title, sub;
   uint32_t sc;
