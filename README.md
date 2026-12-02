@@ -20,7 +20,7 @@ local network (a Magisk module on a Quest, a user service and a small SteamVR
 driver on a Steam Frame), and a **SteamVR driver** for the PC, which solves the
 alignment and applies it to every lighthouse device.
 
-![The LHSync QPro dashboard page](docs/hboard.png)
+![The LHSync QPro dashboard page](docs/dashboard.png)
 
 Steam Frame support is by [@NotZoeyDev](https://github.com/NotZoeyDev).
 
