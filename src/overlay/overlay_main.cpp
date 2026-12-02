@@ -707,8 +707,8 @@ static QlhsStatus Sample(const char *kind) {
   QlhsStatus s{};
   s.magic = QLHS_MAGIC;
   s.version = QLHS_VERSION;
-  strcpy(s.hmd, "Quest Pro (CreoleCast)");
-  strcpy(s.hmd_system, "CreoleCast");
+  strcpy(s.hmd, "Meta Quest Pro");
+  strcpy(s.hmd_system, "Virtual Desktop");
   strcpy(s.headset, "Quest Pro");
   strcpy(s.headset_addr, "192.168.1.50:47280");
   s.cam_fps = 75;
@@ -731,7 +731,7 @@ static QlhsStatus Sample(const char *kind) {
   const char *logs[] = {"04:53:10  seeded from saved stations: yaw -5.765 t [-1.0713, 2.1258, 2.4309] miss 0.0 cm",
                         "04:53:12  Quest Pro at 192.168.1.50: connected",
                         "04:53:12  camera calibration: online",
-                        "04:53:41  timing for creolecast: 15.3 ms (best fit 15.3 ms on 212 fast-head sightings)",
+                        "04:53:41  timing for oculus_virtualdesktop: 15.3 ms (best fit 15.3 ms on 212 fast-head sightings)",
                         "04:55:02  lighthouse frame: SteamVR's is 0.75 deg from the reference"};
   for (auto l : logs) { strcpy(s.log[s.nlog % 8], l); s.nlog++; }
   if (!strcmp(kind, "still")) { s.head_still = 1; s.sight_rate = 0; s.spot_rate = 12; kind = "acquiring"; }
