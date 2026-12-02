@@ -1,4 +1,4 @@
-# LHSync
+# LHSync QPro
 
 A fork of [QuestLHSync](https://github.com/CreoleVR/QuestLHSync) by CreoleVR,
 renamed to tell the two apart. It keeps QuestLHSync's SteamVR driver id,
@@ -10,7 +10,7 @@ and saved alignment.
 Lighthouse trackers, controllers and base stations aligned to a Quest's or a
 Steam Frame's own tracking, with nothing mounted on the headset. The headset's
 tracking cameras see the laser flashes of SteamVR base stations, and
-LHSync uses them to keep the lighthouse space lined up with the
+LHSync QPro uses them to keep the lighthouse space lined up with the
 headset's while you play. No SpaceCalibrator, no tracker strapped to your head.
 
 It has two parts: a **headset part**, which serves what the cameras see on your
@@ -25,14 +25,21 @@ Galaxy XR support is by [@stearnsbq](https://github.com/stearnsbq), with the
 [questlhsync-galaxy-xr](https://github.com/stearnsbq/questlhsync-galaxy-xr)
 headset module.
 
-![The LHSync dashboard page](docs/dashboard.png)
+![The LHSync QPro dashboard page](docs/dashboard.png)
+
+**Headsets.** LHSync QPro is developed and tested on the **Meta Quest Pro**.
+Quest 3/3S, Steam Frame and Galaxy XR still work: they run the same SteamVR
+driver, and Quest 3/3S the same Magisk module, so they get this fork's changes
+too. But they're supported on a best-effort basis: nothing here is tuned or
+tested on them, and fixes specific to them come from upstream
+[QuestLHSync](https://github.com/CreoleVR/QuestLHSync).
 
 ## Requirements
 
-- A **Quest Pro, Quest 3 or Quest 3S**, rooted with
+- A **Quest Pro** (or, best-effort, a **Quest 3 or Quest 3S**), rooted with
   [Magisk](https://github.com/topjohnwu/Magisk).
-- Or a **Steam Frame**. No root, no developer password: everything installs as
-  your user.
+- Or, best-effort, a **Steam Frame**. No root, no developer password:
+  everything installs as your user.
 - **SteamVR base stations**, 1.0 or 2.0.
 - **Windows with SteamVR**, with the headset streamed by anything: Steam Link,
   Link, Air Link, Virtual Desktop, ALVR, CreoleCast...
@@ -56,7 +63,7 @@ Each device has its own file in
      ```
 
    - **Steam Frame:** in Desktop Mode, open `LHSync-frame-installer.flatpak`
-     in Discover, then start **LHSync Installer** and click **Install**. Or
+     in Discover, then start **LHSync QPro Installer** and click **Install**. Or
      copy `LHSync-frame-module-<version>.tar.gz` to the Frame and, in a
      terminal on it or over ssh:
 
@@ -166,7 +173,7 @@ patches nothing on disk. On the Frame, `lhsyncd` logs to the user journal
 ## Uninstall
 
 - **Quest:** remove the module in the Magisk app and reboot.
-- **Steam Frame:** click **Uninstall** in LHSync Installer, or run
+- **Steam Frame:** click **Uninstall** in LHSync QPro Installer, or run
   `LHSync-frame/uninstall.sh` on the headset.
 - **PC:** with SteamVR closed, click **Uninstall** in the installer, or run
   `vrpathreg removedriver "C:\path\to\questlhsync"` and delete
@@ -209,7 +216,7 @@ its own side behind `src/headset/headset.h` (`magisk/src/quest.c`,
 MIT, see [LICENSE](LICENSE). Third-party code is listed in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
-LHSync is not affiliated with Meta or Valve. Meta Quest is a trademark of
+LHSync QPro is not affiliated with Meta or Valve. Meta Quest is a trademark of
 Meta Platforms, Inc.; Steam Frame and SteamVR are trademarks of Valve
 Corporation. Rooting a headset and running code inside its system services is
 at your own risk.

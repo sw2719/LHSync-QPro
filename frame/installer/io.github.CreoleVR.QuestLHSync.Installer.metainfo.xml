@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>io.github.CreoleVR.QuestLHSync.Installer</id>
-  <name>LHSync Installer</name>
-  <summary>Install LHSync on the Steam Frame</summary>
+  <name>LHSync QPro Installer</name>
+  <summary>Install LHSync QPro on the Steam Frame</summary>
   <developer id="io.github.creolevr">
     <name>sw2719</name>
   </developer>

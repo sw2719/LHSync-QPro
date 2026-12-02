@@ -893,7 +893,7 @@ static void Draw() {
   p.Rect(0, 0, W, H, col::bg);
 
   // header
-  int tw = p.Text(48, 34, L"LHSync", h1, col::text);
+  int tw = p.Text(48, 34, L"LHSync QPro", h1, col::text);
   p.Text(48 + tw + 14, 50, L"fork by sw2719, based on QuestLHSync", h2, col::faint);
   p.Text(50, 88, L"Installer for the SteamVR driver", small, col::dim);
 
@@ -997,7 +997,7 @@ static void Click(int id) {
     }
     return Install(tag);
   }
-  if (MessageBoxW(g_hwnd, L"Uninstall the LHSync driver?", L"LHSync", MB_YESNO | MB_ICONQUESTION) == IDYES)
+  if (MessageBoxW(g_hwnd, L"Uninstall the LHSync driver?", L"LHSync QPro", MB_YESNO | MB_ICONQUESTION) == IDYES)
     Uninstall();
 }
 
@@ -1066,7 +1066,7 @@ int WINAPI wWinMain(HINSTANCE hi, HINSTANCE, PWSTR, int show) {
   RECT rc{0, 0, g_cw, g_ch};
   AdjustWindowRectExForDpi(&rc, style, FALSE, 0, GetDpiForSystem());
   int ww = rc.right - rc.left, wh = rc.bottom - rc.top;
-  g_hwnd = CreateWindowW(wc.lpszClassName, L"LHSync Installer", style, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2,
+  g_hwnd = CreateWindowW(wc.lpszClassName, L"LHSync QPro Installer", style, (GetSystemMetrics(SM_CXSCREEN) - ww) / 2,
                          (GetSystemMetrics(SM_CYSCREEN) - wh) / 2, ww, wh, nullptr, nullptr, hi, nullptr);
   BOOL dark = TRUE;
   DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);

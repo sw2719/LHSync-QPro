@@ -1,5 +1,5 @@
 id=questlhsync
-name=LHSync
+name=LHSync QPro
 version=@VERSION@
 versionCode=@CODE@
 author=sw2719 (based on QuestLHSync by CreoleVR)

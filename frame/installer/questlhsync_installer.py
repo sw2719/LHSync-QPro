@@ -106,7 +106,7 @@ def row(title, subtitle=""):
 
 class Window(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="LHSync", default_width=640, default_height=720)
+        super().__init__(application=app, title="LHSync QPro", default_width=640, default_height=720)
         self.spinner = Gtk.Spinner()
         header = Adw.HeaderBar()
         header.pack_end(self.spinner)
@@ -274,7 +274,7 @@ class Window(Adw.ApplicationWindow):
         dialog.open(self, None, chosen)
 
     def on_uninstall(self):
-        dialog = Adw.AlertDialog(heading="Uninstall LHSync?",
+        dialog = Adw.AlertDialog(heading="Uninstall LHSync QPro?",
                                  body="lhsyncd stops and is removed. The driver stays loaded until SteamVR on the "
                                       "headset restarts.")
         dialog.add_response("cancel", "Cancel")

@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=LHSync Installer
+Name=LHSync QPro Installer
 Comment=Install LHSync's headset service and SteamVR driver on the Steam Frame
 Exec=questlhsync-installer
 Icon=io.github.CreoleVR.QuestLHSync.Installer

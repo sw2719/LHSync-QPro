@@ -375,12 +375,13 @@ struct Ui {
 
   void Sidebar(uint32_t sc) {
     p.Rect(0, 0, X0 - 32, H, col::side);
-    p.Text(28, 30, L"LHSync", h1, col::text);
-    p.Text(30, 86, L"fork by sw2719,", small, col::faint);
-    p.Text(30, 108, L"based on QuestLHSync", small, col::faint);
+    p.Text(28, 30, L"LHSync", h1, col::text);  // "LHSync QPro" in one line is wider than the sidebar
+    p.Text(28, 72, L"QPro", h1, col::blue);
+    p.Text(30, 128, L"fork by sw2719,", small, col::faint);
+    p.Text(30, 150, L"based on QuestLHSync", small, col::faint);
     const wchar_t *names[] = {L"Status", L"Log", L"Settings"};
     for (int i = 0; i < 3; i++) {
-      int x = 16, y = 160 + i * 60, w = X0 - 32 - 32, h = 50;
+      int x = 16, y = 200 + i * 60, w = X0 - 32 - 32, h = 50;
       bool hov = Add(x, y, w, h, kNav, i), on = pg.view == i;
       if (on || hov) p.Rect(x, y, w, h, on ? col::card2 : col::hover, 10);
       if (on) p.Rect(x, y + 13, 4, h - 26, col::blue, 2);
@@ -940,7 +941,7 @@ static HWND MakeWindow(HINSTANCE inst) {
   UINT dpi = GetDpiForSystem();
   RECT r{0, 0, MulDiv(W * 3 / 4, dpi, 96), MulDiv(H * 3 / 4, dpi, 96)};
   AdjustWindowRectExForDpi(&r, WS_OVERLAPPEDWINDOW, FALSE, 0, dpi);
-  HWND h = CreateWindowExW(0, wc.lpszClassName, L"LHSync", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
+  HWND h = CreateWindowExW(0, wc.lpszClassName, L"LHSync QPro", WS_OVERLAPPEDWINDOW, CW_USEDEFAULT,
                            CW_USEDEFAULT, r.right - r.left, r.bottom - r.top, nullptr, nullptr, inst, nullptr);
   if (h) ShowWindow(h, SW_SHOWNOACTIVATE);  // SteamVR may be starting under a game: don't take the focus
   return h;
