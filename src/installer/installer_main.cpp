@@ -31,7 +31,7 @@ namespace fs = std::filesystem;
 
 static const int W = 960, H = 660;  // page size at 96 dpi
 static double g_k = 1;                      // dpi scale
-static const wchar_t *RELEASES = L"https://github.com/sw2719/QuestLHSync/releases";
+static const wchar_t *RELEASES = L"https://github.com/sw2719/LHSync-QPro/releases";
 
 // ---------------------------------------------------------------- drawing (same look as the dashboard page)
 struct Canvas {

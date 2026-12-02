@@ -23,7 +23,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
 APP_ID = "io.github.CreoleVR.QuestLHSync.Installer"
-LATEST = "https://api.github.com/repos/sw2719/QuestLHSync/releases/latest"
+LATEST = "https://api.github.com/repos/sw2719/LHSync-QPro/releases/latest"
 FRAME_TAR = re.compile(r"(^|/)(Quest)?LHSync-frame-[^/]*\.tar\.gz$")
 RELEASE_ZIP = re.compile(r"LHSync-[^/]*\.zip$")  # QuestLHSync-... too
 # the Flatpak installs this file and frame/package/uninstall.sh in the same layout as the source tree

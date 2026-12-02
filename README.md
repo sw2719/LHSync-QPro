@@ -50,7 +50,7 @@ tested on them, and fixes specific to them come from upstream
 ## Install
 
 Each device has its own file in
-[Releases](https://github.com/sw2719/QuestLHSync/releases).
+[Releases](https://github.com/sw2719/LHSync-QPro/releases).
 
 1. **Headset:**
    - **Quest:** install `LHSync-quest-module-<version>.zip` in the Magisk

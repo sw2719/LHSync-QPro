@@ -16,7 +16,7 @@
     </p>
   </description>
   <launchable type="desktop-id">io.github.CreoleVR.QuestLHSync.Installer.desktop</launchable>
-  <url type="homepage">https://github.com/sw2719/QuestLHSync</url>
-  <url type="bugtracker">https://github.com/sw2719/QuestLHSync/issues</url>
+  <url type="homepage">https://github.com/sw2719/LHSync-QPro</url>
+  <url type="bugtracker">https://github.com/sw2719/LHSync-QPro/issues</url>
   <content_rating type="oars-1.1"/>
 </component>
