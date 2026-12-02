@@ -89,7 +89,7 @@ Each device has its own file in
 Start SteamVR as usual. LHSync finds the headset by itself. Its page is in
 the SteamVR dashboard, with a copy on the desktop.
 
-The first time, look around so the cameras catch both base stations (the
+The first time, look around so the cameras catch the base stations (the
 Frame uses only its two upper cameras: the lower pair looks at the floor, not
 at the base stations). It locks within about half a minute,
 and after that starts from the saved alignment. Wear a tracker or hold a
@@ -123,7 +123,8 @@ base stations, is shared by all headsets.
 
 ## Settings
 
-Optional, in `steamvr.vrsettings` under `"driver_questlhsync"`:
+Optional, in `steamvr.vrsettings` under `"driver_questlhsync"`. The dashboard app's Settings page changes `record`, `host`, `steadyStations`,
+`gravity` and `anyHmd` for you; like edits of the file, they apply the next time SteamVR starts:
 
 | Key | Default | |
 |---|---|---|

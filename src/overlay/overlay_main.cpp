@@ -1,7 +1,9 @@
 // QuestLHSync.exe: the SteamVR dashboard page. Started by the driver each session, exits with SteamVR.
 // Reads the driver's status from the shared memory (qlhs_status.h), draws it with GDI at 2x and downsamples
-// (anti-aliased shapes and text), and sends the buttons back as commands.
-//   QuestLHSync.exe --preview out.png [locked|acquiring|still|frozen|searching|nohmd]   renders a sample page, no VR
+// (anti-aliased shapes and text), and sends the buttons back as commands. A sidebar switches between three pages:
+// Status, Log (questlhsync.log, read from disk) and Settings (SteamVR's settings, read by the driver when it starts).
+//   QuestLHSync.exe --preview out.png [locked|acquiring|still|frozen|searching|nohmd] [status|log|settings]
+//     renders a sample page, no VR
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
@@ -24,6 +26,7 @@
 #include "../common/fonts.h"
 
 static const int W = 1280, H = 800, SS = 2;  // page size, supersampling
+static const int X0 = 264, XR = W - 40, CW = XR - X0;  // the content area right of the sidebar
 
 // ---------------------------------------------------------------- canvas
 struct Canvas {
@@ -50,7 +53,8 @@ static COLORREF C(uint32_t rgb) { return RGB((rgb >> 16) & 255, (rgb >> 8) & 255
 
 namespace col {
 const uint32_t bg = 0x14161b, card = 0x1d2027, card2 = 0x252932, line = 0x30343e, text = 0xeceef2, dim = 0x9aa1ad,
-               faint = 0x6b7280, green = 0x3ccf6e, amber = 0xffb224, red = 0xff5f57, blue = 0x5b8cff, grey = 0x8e93a0;
+               faint = 0x6b7280, green = 0x3ccf6e, amber = 0xffb224, red = 0xff5f57, blue = 0x5b8cff, grey = 0x8e93a0,
+               side = 0x191b21, hover = 0x22262e;
 }
 
 struct Font {
@@ -82,6 +86,13 @@ struct Painter {
     DeleteObject(p);
   }
   void Dot(int cx, int cy, int r, uint32_t color) { Rect(cx - r, cy - r, 2 * r, 2 * r, color, r); }
+  int Width(const std::wstring &s, const Font &f) {
+    HGDIOBJ of = SelectObject(c.dc, f.f);
+    SIZE sz;
+    GetTextExtentPoint32W(c.dc, s.c_str(), (int)s.size(), &sz);
+    SelectObject(c.dc, of);
+    return sz.cx / SS;
+  }
   // text; align 0 left, 1 center, 2 right (x is the anchor). returns the width
   int Text(int x, int y, const std::wstring &s, const Font &f, uint32_t color, int align = 0, int maxw = 0) {
     HGDIOBJ of = SelectObject(c.dc, f.f);
@@ -108,6 +119,13 @@ static std::wstring Wide(const char *s) {
   return w;
 }
 
+static std::string Narrow(const std::wstring &w) {
+  int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, nullptr, 0, nullptr, nullptr);
+  std::string s(n ? n - 1 : 0, '\0');
+  if (n > 1) WideCharToMultiByte(CP_UTF8, 0, w.c_str(), -1, s.data(), n, nullptr, nullptr);
+  return s;
+}
+
 static std::wstring F(const wchar_t *fmt, ...) {
   wchar_t b[512];
   va_list ap;
@@ -131,32 +149,181 @@ static std::wstring Dur(double s) {
   return F(L"%.1f h", s / 3600);
 }
 
+// ---------------------------------------------------------------- log: questlhsync.log, read from disk
+// The status block carries only the last 8 lines; the page reads the file itself (the driver flushes every line).
+struct LogFile {
+  std::wstring path;
+  bool all = false;  // the whole file, else this session: from the last "driver starting"
+  int scroll = 0;    // lines up from the newest; 0 follows new lines
+  std::vector<std::string> lines;
+  ULONGLONG size = ~0ull;
+  FILETIME mt{};
+  bool loaded_all = false;
+
+  // reads the file again if it changed; returns how many lines it grew by (0 if it was replaced)
+  int Refresh() {
+    HANDLE f = CreateFileW(path.c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                           OPEN_EXISTING, 0, nullptr);
+    if (f == INVALID_HANDLE_VALUE) {
+      lines.clear();
+      size = 0;
+      return 0;
+    }
+    LARGE_INTEGER sz{};
+    FILETIME m{};
+    GetFileSizeEx(f, &sz);
+    GetFileTime(f, nullptr, nullptr, &m);
+    if ((ULONGLONG)sz.QuadPart == size && !CompareFileTime(&m, &mt) && loaded_all == all) {
+      CloseHandle(f);
+      return 0;
+    }
+    bool grew = (ULONGLONG)sz.QuadPart > size && loaded_all == all;
+    size_t before = lines.size();
+    size = (ULONGLONG)sz.QuadPart;
+    mt = m;
+    loaded_all = all;
+    const LONGLONG cap = 4 << 20;  // the driver starts a new file past 2 MB; this is only a guard
+    LONGLONG off = sz.QuadPart > cap ? sz.QuadPart - cap : 0;
+    std::string buf((size_t)(sz.QuadPart - off), '\0');
+    LARGE_INTEGER o;
+    o.QuadPart = off;
+    SetFilePointerEx(f, o, nullptr, FILE_BEGIN);
+    DWORD got = 0;
+    if (!buf.empty()) ReadFile(f, buf.data(), (DWORD)buf.size(), &got, nullptr);
+    buf.resize(got);
+    CloseHandle(f);
+    lines.clear();
+    size_t s = 0;
+    if (off) s = buf.find('\n') == std::string::npos ? buf.size() : buf.find('\n') + 1;  // a cut line
+    while (s < buf.size()) {
+      size_t e = buf.find('\n', s);
+      if (e == std::string::npos) e = buf.size();
+      std::string l = buf.substr(s, e - s);
+      if (!l.empty() && l.back() == '\r') l.pop_back();
+      lines.push_back(l);
+      s = e + 1;
+    }
+    if (!all)
+      for (size_t i = lines.size(); i-- > 0;)
+        if (lines[i].find(" driver starting") != std::string::npos) {
+          lines.erase(lines.begin(), lines.begin() + i);
+          break;
+        }
+    if (lines.size() > 5000) lines.erase(lines.begin(), lines.end() - 5000);
+    return grew && lines.size() > before ? (int)(lines.size() - before) : 0;
+  }
+};
+
+// ---------------------------------------------------------------- settings: SteamVR's, section driver_questlhsync
+// Written through the SteamVR API (vrserver keeps steamvr.vrsettings, and would overwrite an edit of the file). The
+// driver reads them when SteamVR starts, so a change applies then; "start" is what they were when this page first
+// read them, i.e. what the driver runs with.
+static const char *kSection = "driver_questlhsync";
+
+struct BoolSetting {
+  const char *key;
+  bool def;
+  const wchar_t *name, *desc;
+  bool val, start;
+};
+
+struct Settings {
+  bool loaded = false;
+  BoolSetting b[4] = {
+      {"record", false, L"Record every session",
+       L"Save each session to the recordings folder. (about 1.2 MB a minute)", false, false},
+      {"steadyStations", true, L"Steady base stations",
+       L"Keep base stations at their averaged place, so one bad SteamVR reading doesn't move them.", true, true},
+      {"gravity", true, L"Level with the trackers' accelerometers",
+       L"Level the room using trackers' and controllers' accelerometers. Only used with two base stations.", true, true},
+      {"anyHmd", false, L"Any headset",
+       L"Run with unsupported headset (Supported: Quest Pro, Quest 3/3S, Steam Frame)", false, false},
+  };
+  std::string host, host_start;
+
+  void Read() {
+    auto *s = vr::VRSettings();
+    if (!s) return;
+    for (auto &x : b) {
+      vr::EVRSettingsError e = vr::VRSettingsError_None;
+      bool v = s->GetBool(kSection, x.key, &e);
+      x.val = e == vr::VRSettingsError_None ? v : x.def;
+    }
+    char h[512] = "";
+    vr::EVRSettingsError e = vr::VRSettingsError_None;
+    s->GetString(kSection, "host", h, sizeof h, &e);
+    host = e == vr::VRSettingsError_None ? h : "";
+  }
+  void Load() {
+    Read();
+    for (auto &x : b) x.start = x.val;
+    host_start = host;
+    loaded = true;
+  }
+  // a value equal to the default leaves the key out, as the file had it before
+  void Toggle(int i) {
+    auto *s = vr::VRSettings();
+    if (!s || i < 0 || i >= 4) return;
+    vr::EVRSettingsError e;
+    bool v = !b[i].val;
+    if (v == b[i].def) s->RemoveKeyInSection(kSection, b[i].key, &e);
+    else s->SetBool(kSection, b[i].key, v, &e);
+    Read();
+  }
+  void SetHost(std::string h) {
+    auto *s = vr::VRSettings();
+    if (!s) return;
+    while (!h.empty() && (h.back() == ' ' || h.back() == ',')) h.pop_back();
+    while (!h.empty() && (h.front() == ' ' || h.front() == ',')) h.erase(h.begin());
+    vr::EVRSettingsError e;
+    if (h.empty()) s->RemoveKeyInSection(kSection, "host", &e);
+    else s->SetString(kSection, "host", h.c_str(), &e);
+    Read();
+  }
+  bool Changed() const {
+    for (auto &x : b)
+      if (x.val != x.start) return true;
+    return host != host_start;
+  }
+};
+
 // ---------------------------------------------------------------- page
-struct Button { int x, y, w, h, cmd; std::wstring label; bool primary; };
+enum View { kStatus, kLog, kSettings };
+enum Act { kCmd, kNav, kToggle, kEditHost, kSaveHost, kCancelHost, kScroll, kLogScope, kLogLatest, kOpenLog };
+
+struct Button { int x, y, w, h, act, arg; };
 
 struct Page {
   std::vector<Button> buttons;
   int hover = -1;
+  int view = kStatus;
+  bool editing = false;  // the headset address, typed in the desktop window
+  std::wstring edit;
+  int log_rows = 1;      // the log page's lines on screen (Older/Newer page by it)
 };
+
+static LogFile g_log;
+static Settings g_set;
+static bool g_vr_up = false;  // the dashboard page is up: SteamVR's settings and keyboard are there
 
 static void StateText(const QlhsStatus &s, bool stale, std::wstring &title, std::wstring &sub, uint32_t &color) {
   if (stale) { title = L"Driver not running"; sub = L"The LHSync driver isn't updating. Restart SteamVR."; color = col::red; return; }
   switch (s.state) {
     case QLHS_NO_HMD:
-      title = L"Waiting for a Quest or Steam Frame";
-      sub = s.hmd[0] ? L"SteamVR's headset isn't a Quest Pro, 3, 3S or Steam Frame, so the lighthouse space is left alone."
+      title = s.hmd[0] ? L"Headset not supported" : L"Waiting for a headset";
+      sub = s.hmd[0] ? L"SteamVR's headset isn't a Quest Pro, 3, 3S or Steam Frame. Lighthouse devices are left as they are."
                      : L"Start your streaming app (Steam Link, Link, Air Link, Virtual Desktop, ALVR, ...).";
       color = col::grey;
       break;
     case QLHS_SEARCHING:
       title = L"Looking for the headset";
-      sub = L"No headset with LHSync's lhsyncd answers on the network. Is it awake and on the same Wi-Fi?";
+      sub = L"No headset with the LHSync module found. Is it awake and on the same network as this PC?";
       color = col::amber;
       break;
     case QLHS_CONNECTING: title = L"Connecting"; sub = L"Found the headset, opening the camera stream."; color = col::amber; break;
     case QLHS_NO_CAMERAS:
       title = L"No camera frames";
-      sub = L"Connected, but the tracking cameras send nothing. Put the headset on (or wake it) and check lhsyncd.";
+      sub = L"Connected, but the tracking cameras send nothing. Put the headset on or wake it.";
       color = col::red;
       break;
     case QLHS_NO_STATIONS:
@@ -166,139 +333,275 @@ static void StateText(const QlhsStatus &s, bool stale, std::wstring &title, std:
       break;
     case QLHS_ACQUIRING:
       title = L"Finding the base stations";
-      sub = s.head_still == 2 ? L"SteamVR isn't getting your head's motion. Is SteamVR's view in the headset, not a desktop view?"
-            : s.head_still   ? L"The headset isn't moving, so its camera frames wait. Put it on and look around the room."
-                             : L"Look around the room so the cameras catch both base stations' flashes.";
+      sub = s.head_still == 2 ? L"SteamVR isn't getting the headset's motion. Is your streaming app showing SteamVR in the headset?"
+            : s.head_still   ? L"The headset is sitting still. Put it on and look around the room."
+                             : L"Look around the room so the cameras catch the base stations' flashes.";
       color = col::amber;
       break;
     case QLHS_LOCKED:
       title = s.paused ? L"Locked, corrections paused" : L"Locked";
-      sub = s.paused ? L"Lighthouse devices stay where they are until you resume."
-                     : L"Lighthouse devices follow the headset's own tracking.";
+      sub = s.paused ? L"Lighthouse devices keep the last alignment until you resume."
+                     : L"Lighthouse devices are aligned to the headset's tracking.";
       color = s.paused ? col::amber : col::green;
       break;
     default: title = L"Starting"; sub = L""; color = col::grey;
   }
 }
 
-static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
-  Painter p(cv);
-  Font h1(40, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), h2(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), body(21, FW_NORMAL),
-      small(17, FW_NORMAL), label(16, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD), big(28, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD),
-      mono(17, FW_NORMAL, L"Cascadia Mono");
-  p.Rect(0, 0, W, H, col::bg);
+// one frame's drawing: the fonts, and the clickable areas as they're drawn (hover is by their order last frame)
+struct Ui {
+  Canvas &cv;
+  Painter p;
+  Page &pg;
+  Font h1{40, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD}, title{32, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD},
+      h2{22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD}, body{21, FW_NORMAL}, sub{18, FW_NORMAL}, small{17, FW_NORMAL},
+      label{16, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD}, big{28, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD},
+      mono{16, FW_NORMAL, L"Cascadia Mono"};
+  Ui(Canvas &c, Page &g) : cv(c), p(c), pg(g) {}
 
-  // header
-  int tw = p.Text(48, 34, L"LHSync", h1, col::text);
-  p.Text(48 + tw + 14, 50, L"fork by sw2719, based on QuestLHSync", h2, col::faint);
-  p.Text(50, 88, L"Lighthouse tracking aligned to your headset, from its own cameras", small, col::dim);
+  bool Add(int x, int y, int w, int h, int act, int arg) {  // returns whether the pointer is on it
+    bool hov = pg.hover == (int)pg.buttons.size();
+    pg.buttons.push_back({x, y, w, h, act, arg});
+    return hov;
+  }
+  void Btn(int x, int y, int w, int h, int act, int arg, const std::wstring &text, bool primary = false,
+           bool record_dot = false) {
+    bool hov = Add(x, y, w, h, act, arg);
+    p.Rect(x, y, w, h, primary ? col::blue : hov ? col::line : col::card2, 10);
+    if (record_dot) p.Dot(x + 26, y + h / 2, 6, col::red);
+    p.Text(x + w / 2 + (record_dot ? 10 : 0), y + (h - 24) / 2, text, h2, col::text, 1);
+  }
+  void Heading(const wchar_t *t) { p.Text(X0, 30, t, title, col::text); }
+
+  void Sidebar(uint32_t sc) {
+    p.Rect(0, 0, X0 - 32, H, col::side);
+    p.Text(28, 30, L"LHSync", h1, col::text);
+    p.Text(30, 86, L"fork by sw2719,", small, col::faint);
+    p.Text(30, 108, L"based on QuestLHSync", small, col::faint);
+    const wchar_t *names[] = {L"Status", L"Log", L"Settings"};
+    for (int i = 0; i < 3; i++) {
+      int x = 16, y = 160 + i * 60, w = X0 - 32 - 32, h = 50;
+      bool hov = Add(x, y, w, h, kNav, i), on = pg.view == i;
+      if (on || hov) p.Rect(x, y, w, h, on ? col::card2 : col::hover, 10);
+      if (on) p.Rect(x, y + 13, 4, h - 26, col::blue, 2);
+      p.Text(x + 24, y + 12, names[i], h2, on ? col::text : col::dim);
+      if (i == kStatus) p.Dot(x + w - 22, y + h / 2, 6, sc);
+      if (i == kSettings && g_set.loaded && g_set.Changed()) p.Dot(x + w - 22, y + h / 2, 6, col::amber);
+    }
+    p.Text(30, H - 46, L"v" + Wide(QLHS_RELEASE), small, col::faint);
+  }
+
+  void StatusPage(const QlhsStatus &s, const std::wstring &title_s, const std::wstring &sub_s, uint32_t sc) {
+    // status line
+    p.Rect(X0, 36, CW, 96, col::card, 14);
+    p.Rect(X0, 36, 6, 96, sc, 3);
+    p.Text(X0 + 28, 50, title_s, big, col::text, 0, CW - 56);
+    p.Text(X0 + 28, 92, sub_s, sub, col::dim, 0, CW - 56);
+
+    // headset and alignment cards
+    int top = 152, ch = 300, gap = 20, cw = (CW - gap) / 2;
+    int x1 = X0, x3 = X0 + cw + gap;
+    for (int x : {x1, x3}) p.Rect(x, top, cw, ch, col::card, 14);
+    auto row = [&](int x, int y, const wchar_t *k, const std::wstring &v, uint32_t vc = col::text) {
+      p.Text(x + 22, y, k, small, col::dim);
+      p.Text(x + cw - 22, y, v, small, vc, 2, cw - 170);
+    };
+
+    p.Text(x1 + 22, top + 18, L"HEADSET", label, col::faint);
+    p.Text(x1 + 22, top + 44, s.headset[0] ? Wide(s.headset) : L"—", big, col::text, 0, cw - 44);
+    row(x1, top + 100, L"Address", s.headset_addr[0] ? Wide(s.headset_addr) : L"—");
+    row(x1, top + 134, L"Cameras", s.cam_fps > 0.5 ? F(L"%.0f frames/s", s.cam_fps) : L"—",
+        s.cam_fps > 0.5 || s.state < QLHS_NO_CAMERAS ? col::text : col::red);
+    row(x1, top + 168, L"Round trip", s.rtt_ms > 0 ? F(L"%.1f ms", s.rtt_ms) : L"—");
+    row(x1, top + 202, L"Streamer", s.hmd_system[0] ? Wide(s.hmd_system) : L"—");
+    row(x1, top + 236, L"Pose timing",
+        s.headset_addr[0] ? F(L"%.1f ms %s", s.expo_ms, s.expo_learned ? L"(learned)" : L"(learning)") : L"—",
+        s.expo_learned || !s.headset_addr[0] ? col::text : col::amber);
+    row(x1, top + 270, L"Bright spots", s.cam_fps > 0.5 ? F(L"%.0f/s, %.0f/s used", s.spot_rate, s.sight_rate) : L"—",
+        s.state == QLHS_ACQUIRING && s.sight_rate < 0.5 ? col::amber : col::text);
+
+    bool has = s.locked || s.nfit > 0 || s.yaw_deg != 0;  // an alignment: sightings belong to a station
+    p.Text(x3 + 22, top + 18, L"ALIGNMENT", label, col::faint);
+    p.Text(x3 + 22, top + 44, has ? F(L"%.2f°", s.med_deg >= 0 ? s.med_deg : 0.0) : L"—", big,
+           s.med_deg >= 0 && s.med_deg < 0.3 ? col::green : col::text);
+    if (has) p.Text(x3 + 22 + 110, top + 56, L"median sighting error", small, col::dim);
+    row(x3, top + 100, L"Yaw", has ? F(L"%+.2f°", s.yaw_deg) : L"—");
+    row(x3, top + 134, L"Offset", has ? F(L"%.2f, %.2f, %.2f m", s.t[0], s.t[1], s.t[2]) : L"—");
+    row(x3, top + 168, L"Sightings used", has ? F(L"%d", s.nfit) : L"—");
+    row(x3, top + 202, L"Since acquired", s.locked_for >= 0 ? Dur(s.locked_for) : L"—");
+    row(x3, top + 236, L"Settling", s.lag_cm > 0.05 ? F(L"%.1f cm to go", s.lag_cm) : has ? L"done" : L"—");
+
+    // base stations: a row of cards, one per station (at least three slots wide, so the cards keep their size)
+    int t2 = top + ch + 20;
+    p.Text(X0 + 4, t2, L"BASE STATIONS", label, col::faint);
+    int ct = t2 + 26;
+    if (s.nst == 0) {
+      p.Rect(X0, ct, CW, 110, col::card, 14);
+      p.Text(X0 + 22, ct + 22, L"None in SteamVR yet", body, col::dim);
+      p.Text(X0 + 22, ct + 56, L"They show up while a tracker or controller is switched on.", small, col::faint);
+    }
+    int n = std::min(s.nst, 4), slots = std::max(n, 3), sgap = 16, scw = (CW - (slots - 1) * sgap) / slots;
+    for (int i = 0; i < n; i++) {
+      const QlhsStation &st = s.st[i];
+      int x = X0 + i * (scw + sgap);
+      p.Rect(x, ct, scw, 160, col::card, 14);
+      bool fresh = st.last_seen >= 0 && st.last_seen < 15;
+      p.Dot(x + 28, ct + 32, 6, fresh ? col::green : st.last_seen >= 0 ? col::amber : col::faint);
+      std::wstring role = st.anchor ? L"anchor" : st.measured ? L"measured" : L"";
+      int rw = role.empty() ? 0 : p.Text(x + scw - 22, ct + 21, role, small, col::blue, 2) + 10;
+      p.Text(x + 44, ct + 18, Wide(st.serial), body, col::text, 0, scw - 66 - rw);
+      auto kv = [&](int y, const wchar_t *k, const std::wstring &v, uint32_t vc) {
+        p.Text(x + 22, y, k, small, col::dim);
+        p.Text(x + scw - 22, y, v, small, vc, 2, scw - 130);
+      };
+      kv(ct + 62, L"Seen", Ago(st.last_seen), st.last_seen >= 0 ? col::text : col::dim);
+      kv(ct + 92, L"Sightings", has ? F(L"%d", st.support) : L"—", has ? col::text : col::dim);
+      kv(ct + 122, L"Distance", st.dist > 0 ? F(L"%.1f m", st.dist) : L"—", st.dist > 0 ? col::text : col::dim);
+    }
+
+    // buttons
+    int by = H - 40 - 46, bh = 46;
+    Btn(X0, by, 240, bh, kCmd, s.paused ? QLHS_CMD_RESUME : QLHS_CMD_PAUSE,
+        s.paused ? L"Resume corrections" : L"Pause corrections", s.paused != 0);
+    Btn(X0 + 256, by, 210, bh, kCmd, s.recording ? QLHS_CMD_RECORD_OFF : QLHS_CMD_RECORD_ON,
+        s.recording ? L"Stop recording" : L"Record session", false, s.recording != 0);
+    Btn(X0 + 482, by, 240, bh, kCmd, QLHS_CMD_RECALIBRATE, L"Force recalibrate");
+  }
+
+  void LogPage() {
+    Heading(L"Log");
+    Btn(XR - 120, 36, 120, 42, kOpenLog, 0, L"Open file");
+    Btn(XR - 120 - 16 - 130, 36, 130, 42, kLogScope, 1, L"Whole file", g_log.all);
+    Btn(XR - 120 - 16 - 130 - 8 - 150, 36, 150, 42, kLogScope, 0, L"This session", !g_log.all);
+
+    int top = 100, ch = H - 40 - 46 - 20 - top, pad = 22, lh = 22;
+    p.Rect(X0, top, CW, ch, col::card, 14);
+    double cwid = std::max(1, p.Width(std::wstring(100, L'0'), mono)) / 100.0;  // a monospace font's advance
+    int ncol = (int)((CW - 2 * pad - 24) / cwid);
+    struct VLine { std::wstring pre, text; uint32_t color; size_t indent; };
+    std::vector<VLine> v;
+    for (const std::string &l : g_log.lines) {
+      std::wstring w = Wide(l.c_str()), pre, msg = w;
+      if (w.size() >= 20 && w[4] == L'-' && w[7] == L'-' && w[10] == L' ' && w[13] == L':' && w[16] == L':' &&
+          w[19] == L' ') {
+        pre = g_log.all ? w.substr(5, 14) : w.substr(11, 8);  // "MM-DD HH:MM:SS" or "HH:MM:SS"
+        msg = w.substr(20);
+      }
+      uint32_t c = msg.find(L" driver starting") != std::wstring::npos ? col::blue : col::text;
+      size_t indent = pre.empty() ? 0 : pre.size() + 2;
+      size_t avail = (size_t)std::max(20, ncol - (int)indent);
+      bool first = true;
+      for (;;) {
+        if (msg.size() <= avail) { v.push_back({first ? pre : L"", msg, c, indent}); break; }
+        size_t cut = msg.rfind(L' ', avail);
+        if (cut == std::wstring::npos || cut < avail / 2) cut = avail;
+        v.push_back({first ? pre : L"", msg.substr(0, cut), c, indent});
+        msg = msg.substr(cut);
+        while (!msg.empty() && msg[0] == L' ') msg.erase(0, 1);
+        first = false;
+        if (msg.empty()) break;
+      }
+    }
+    int rows = std::max(1, (ch - 2 * pad + 4) / lh), n = (int)v.size();
+    pg.log_rows = rows;
+    g_log.scroll = std::max(0, std::min(g_log.scroll, n - rows));
+    int first = std::max(0, n - rows - g_log.scroll);
+    if (!n) p.Text(X0 + pad, top + pad, L"No log yet", mono, col::dim);
+    for (int i = 0; i < rows && first + i < n; i++) {
+      const VLine &l = v[first + i];
+      int y = top + pad + i * lh;
+      if (!l.pre.empty()) p.Text(X0 + pad, y, l.pre, mono, col::faint);
+      p.Text(X0 + pad + (int)std::lround(l.indent * cwid), y, l.text, mono, l.color);
+    }
+    if (n > rows) {  // scrollbar
+      int tx = XR - 16, ty = top + 14, th = ch - 28;
+      int bh = std::max(30, th * rows / n), byy = ty + (th - bh) * first / std::max(1, n - rows);
+      p.Rect(tx, ty, 6, th, col::card2, 3);
+      p.Rect(tx, byy, 6, bh, col::faint, 3);
+    }
+
+    int by = H - 40 - 46;
+    Btn(X0, by, 130, 46, kScroll, std::max(1, rows - 2), L"Older");
+    Btn(X0 + 146, by, 130, 46, kScroll, -std::max(1, rows - 2), L"Newer");
+    Btn(X0 + 292, by, 130, 46, kLogLatest, 0, L"Latest", g_log.scroll > 0);
+    if (n) p.Text(XR, by + 13, F(L"lines %d–%d of %d", first + 1, std::min(n, first + rows), n), small, col::faint, 2);
+  }
+
+  void Toggle(int x, int y, bool on) {
+    p.Rect(x, y, 56, 30, on ? col::blue : col::line, 15);
+    p.Dot(on ? x + 41 : x + 15, y + 15, 11, col::text);
+  }
+
+  void SettingsPage() {
+    Heading(L"Settings");
+    if (!g_set.loaded) {
+      p.Rect(X0, 100, CW, 96, col::card, 14);
+      p.Text(X0 + 24, 118, L"Not available yet", h2, col::text);
+      p.Text(X0 + 24, 152, L"Settings can be changed once a headset is connected.", small, col::dim);
+      return;
+    }
+    auto pending = [&](int x, int y, bool changed) {  // after the setting's name
+      if (changed) p.Text(x, y, L"applies next start", small, col::amber);
+    };
+    auto boolrow = [&](int i, int y) {
+      const BoolSetting &b = g_set.b[i];
+      bool hov = Add(X0, y, CW, 78, kToggle, i);
+      p.Rect(X0, y, CW, 78, hov ? col::hover : col::card, 12);
+      int nw = p.Text(X0 + 24, y + 14, b.name, h2, col::text);
+      pending(X0 + 24 + nw + 14, y + 18, b.val != b.start);
+      p.Text(X0 + 24, y + 46, b.desc, small, col::dim, 0, CW - 130);
+      Toggle(XR - 24 - 56, y + 24, b.val);
+    };
+    int y = 100;
+    p.Text(X0 + 4, y, L"RECORDING", label, col::faint);
+    boolrow(0, y + 26);
+    y += 26 + 78 + 22;
+
+    p.Text(X0 + 4, y, L"CONNECTION", label, col::faint);
+    y += 26;
+    p.Rect(X0, y, CW, 128, col::card, 12);
+    int hw = p.Text(X0 + 24, y + 14, L"Headset address", h2, col::text);
+    pending(X0 + 24 + hw + 14, y + 18, g_set.host != g_set.host_start);
+    p.Text(X0 + 24, y + 46, L"Set the headset's IP address only if it isn't found automatically. (commas between several)", small,
+           col::dim, 0, CW - 48);
+    int fx = X0 + 24, fy = y + 74, fw = 520, fh = 40;
+    p.Rect(fx, fy, fw, fh, col::bg, 8);
+    if (pg.editing) {
+      p.Outline(fx, fy, fw, fh, col::blue, 8, 2);
+      int tw = p.Text(fx + 14, fy + 9, pg.edit, body, col::text, 0, fw - 40);
+      p.Rect(fx + 16 + tw, fy + 9, 2, 24, col::text);
+      Btn(fx + fw + 16, fy, 110, fh, kSaveHost, 0, L"Save", true);
+      Btn(fx + fw + 16 + 110 + 10, fy, 110, fh, kCancelHost, 0, L"Cancel");
+    } else {
+      p.Outline(fx, fy, fw, fh, col::line, 8);
+      if (g_set.host.empty()) p.Text(fx + 14, fy + 9, L"Automatic", body, col::faint);
+      else p.Text(fx + 14, fy + 9, Wide(g_set.host.c_str()), body, col::text, 0, fw - 28);
+      Btn(fx + fw + 16, fy, 110, fh, kEditHost, 0, L"Edit");
+    }
+    y += 128 + 22;
+
+    p.Text(X0 + 4, y, L"ADVANCED", label, col::faint);
+    y += 26;
+    for (int i = 1; i < 4; i++, y += 78 + 8) boolrow(i, y);
+
+    if (g_set.Changed()) {
+      p.Dot(X0 + 8, H - 40 - 12, 6, col::amber);
+      p.Text(X0 + 24, H - 40 - 24, L"Changed settings apply the next time SteamVR starts.", small, col::amber);
+    }
+  }
+};
+
+static void Draw(Canvas &cv, Page &pg, const QlhsStatus &s, bool stale) {
+  Ui u(cv, pg);
+  pg.buttons.clear();
+  u.p.Rect(0, 0, W, H, col::bg);
   std::wstring title, sub;
   uint32_t sc;
   StateText(s, stale, title, sub, sc);
-  {
-    Font pill(22, FW_SEMIBOLD, QLHS_FACE_SEMIBOLD);
-    HGDIOBJ of = SelectObject(cv.dc, pill.f);
-    SIZE sz;
-    GetTextExtentPoint32W(cv.dc, title.c_str(), (int)title.size(), &sz);
-    SelectObject(cv.dc, of);
-    int tw = sz.cx / SS, pw = tw + 64, px = W - 48 - pw;
-    p.Rect(px, 40, pw, 48, col::card2, 24);
-    p.Dot(px + 26, 64, 7, sc);
-    p.Text(px + 44, 50, title, pill, col::text);
-  }
-
-  // status line
-  p.Rect(48, 124, W - 96, 52, col::card, 12);
-  p.Rect(48, 124, 6, 52, sc, 3);
-  p.Text(70, 137, sub, body, col::text, 0, W - 140);
-
-  // cards
-  int top = 196, ch = 300, gap = 20, cw = (W - 96 - 2 * gap) / 3;
-  int x1 = 48, x2 = x1 + cw + gap, x3 = x2 + cw + gap;
-  for (int x : {x1, x2, x3}) p.Rect(x, top, cw, ch, col::card, 14);
-
-  auto row = [&](int x, int y, const wchar_t *k, const std::wstring &v, uint32_t vc = col::text) {
-    p.Text(x + 22, y, k, small, col::dim);
-    p.Text(x + cw - 22, y, v, small, vc, 2, cw - 150);
-  };
-
-  // headset card
-  p.Text(x1 + 22, top + 18, L"HEADSET", label, col::faint);
-  p.Text(x1 + 22, top + 44, s.headset[0] ? Wide(s.headset) : L"—", big, col::text, 0, cw - 44);
-  row(x1, top + 100, L"Address", s.headset_addr[0] ? Wide(s.headset_addr) : L"—");
-  row(x1, top + 134, L"Cameras", s.cam_fps > 0.5 ? F(L"%.0f frames/s", s.cam_fps) : L"—",
-      s.cam_fps > 0.5 || s.state < QLHS_NO_CAMERAS ? col::text : col::red);
-  row(x1, top + 168, L"Round trip", s.rtt_ms > 0 ? F(L"%.1f ms", s.rtt_ms) : L"—");
-  row(x1, top + 202, L"Streamer", s.hmd_system[0] ? Wide(s.hmd_system) : L"—");
-  row(x1, top + 236, L"Pose timing",
-      s.headset_addr[0] ? F(L"%.1f ms %s", s.expo_ms, s.expo_learned ? L"(learned)" : L"(learning)") : L"—",
-      s.expo_learned || !s.headset_addr[0] ? col::text : col::amber);
-  row(x1, top + 270, L"Bright spots", s.cam_fps > 0.5 ? F(L"%.0f/s, %.0f/s used", s.spot_rate, s.sight_rate) : L"—",
-      s.state == QLHS_ACQUIRING && s.sight_rate < 0.5 ? col::amber : col::text);
-
-  // base stations card
-  bool has = s.locked || s.nfit > 0 || s.yaw_deg != 0;  // an alignment: sightings belong to a station
-  p.Text(x2 + 22, top + 18, L"BASE STATIONS", label, col::faint);
-  if (s.nst == 0) {
-    p.Text(x2 + 22, top + 52, L"None in SteamVR yet", body, col::dim);
-    p.Text(x2 + 22, top + 84, L"They show up while a tracker or", small, col::faint);
-    p.Text(x2 + 22, top + 108, L"controller is switched on.", small, col::faint);
-  }
-  for (int i = 0; i < std::min(s.nst, 4); i++) {
-    const QlhsStation &st = s.st[i];
-    int y = top + 50 + i * 60;
-    bool fresh = st.last_seen >= 0 && st.last_seen < 15;
-    p.Dot(x2 + 30, y + 15, 6, fresh ? col::green : st.last_seen >= 0 ? col::amber : col::faint);
-    p.Text(x2 + 46, y, Wide(st.serial), body, col::text, 0, cw - 150);
-    std::wstring role = st.anchor ? L"anchor" : st.measured ? L"measured" : L"";
-    if (!role.empty()) p.Text(x2 + cw - 22, y + 3, role, small, col::blue, 2);
-    std::wstring info = L"seen " + Ago(st.last_seen);
-    if (has) info += F(L"  ·  %d sightings", st.support);
-    if (st.dist > 0) info += F(L"  ·  %.1f m", st.dist);
-    p.Text(x2 + 46, y + 28, info, small, col::dim, 0, cw - 68);
-  }
-
-  // alignment card
-  p.Text(x3 + 22, top + 18, L"ALIGNMENT", label, col::faint);
-  p.Text(x3 + 22, top + 44, has ? F(L"%.2f°", s.med_deg >= 0 ? s.med_deg : 0.0) : L"—", big,
-         s.med_deg >= 0 && s.med_deg < 0.3 ? col::green : col::text);
-  if (has) p.Text(x3 + 22 + 110, top + 56, L"median sighting error", small, col::dim);
-  row(x3, top + 100, L"Yaw", has ? F(L"%+.2f°", s.yaw_deg) : L"—");
-  row(x3, top + 134, L"Offset", has ? F(L"%.2f, %.2f, %.2f m", s.t[0], s.t[1], s.t[2]) : L"—");
-  row(x3, top + 168, L"Sightings used", has ? F(L"%d", s.nfit) : L"—");
-  row(x3, top + 202, L"Since acquired", s.locked_for >= 0 ? Dur(s.locked_for) : L"—");
-  row(x3, top + 236, L"Settling", s.lag_cm > 0.05 ? F(L"%.1f cm to go", s.lag_cm) : has ? L"done" : L"—");
-
-  // log
-  int ly = top + ch + 20, lh = 150;
-  p.Rect(48, ly, W - 96, lh, col::card, 14);
-  p.Text(70, ly + 16, L"LOG", label, col::faint);
-  uint32_t n = s.nlog;
-  int shown = 0;
-  for (uint32_t i = 0; i < 5 && i < n; i++) {
-    uint32_t k = n - 1 - i;
-    p.Text(70, ly + 44 + 20 * i, Wide(s.log[k % 8]), mono, i == 0 ? col::text : col::dim, 0, W - 150);
-    shown++;
-  }
-  if (!shown) p.Text(70, ly + 44, L"—", mono, col::dim);
-
-  // buttons
-  pg.buttons.clear();
-  int by = H - 66, bh = 46;
-  pg.buttons.push_back({48, by, 240, bh, s.paused ? QLHS_CMD_RESUME : QLHS_CMD_PAUSE,
-                        s.paused ? L"Resume corrections" : L"Pause corrections", s.paused != 0});
-  pg.buttons.push_back({304, by, 210, bh, s.recording ? QLHS_CMD_RECORD_OFF : QLHS_CMD_RECORD_ON,
-                        s.recording ? L"Stop recording" : L"Record session", false});
-  pg.buttons.push_back({530, by, 240, bh, QLHS_CMD_RECALIBRATE, L"Force recalibrate", false});
-  for (size_t i = 0; i < pg.buttons.size(); i++) {
-    auto &b = pg.buttons[i];
-    bool hov = (int)i == pg.hover;
-    uint32_t fill = b.primary ? col::blue : hov ? col::line : col::card2;
-    p.Rect(b.x, b.y, b.w, b.h, fill, 10);
-    if (b.cmd == QLHS_CMD_RECORD_OFF) p.Dot(b.x + 26, b.y + bh / 2, 6, col::red);
-    p.Text(b.x + b.w / 2 + (b.cmd == QLHS_CMD_RECORD_OFF ? 10 : 0), b.y + 11, b.label, h2, col::text, 1);
-  }
-  p.Text(W - 48, by + 14, L"Settings: steamvr.vrsettings → driver_questlhsync", small, col::faint, 2);
+  u.Sidebar(sc);
+  if (pg.view == kLog) u.LogPage();
+  else if (pg.view == kSettings) u.SettingsPage();
+  else u.StatusPage(s, title, sub, sc);
 }
 
 // 2x2 box filter + BGRX -> RGBA (alpha 255)
@@ -413,11 +716,13 @@ static QlhsStatus Sample(const char *kind) {
   s.rtt_ms = 4.2;
   s.expo_ms = 15.3;
   s.expo_learned = 1;
-  s.nst = 2;
+  s.nst = 3;
   strcpy(s.st[0].serial, "LHB-1A2B3C4D");
   s.st[0].anchor = 1; s.st[0].support = 432; s.st[0].last_seen = 0.4; s.st[0].dist = 3.4;
   strcpy(s.st[1].serial, "LHB-5E6F7A8B");
   s.st[1].measured = 1; s.st[1].support = 337; s.st[1].last_seen = 6.2; s.st[1].dist = 2.1;
+  strcpy(s.st[2].serial, "LHB-9C0D1E2F");
+  s.st[2].support = 512; s.st[2].last_seen = 1.1; s.st[2].dist = 1.6;
   s.state = QLHS_LOCKED;
   s.locked = 1; s.cond = 1;
   s.yaw_deg = -5.76; s.t[0] = -1.071; s.t[1] = 2.124; s.t[2] = 2.432;
@@ -470,13 +775,54 @@ static Canvas *g_page;
 static Page *g_pg;
 static bool g_dirty = true, g_ui = false;  // g_ui: hover/click, redraw now
 static int g_down = -1;
+static vr::VROverlayHandle_t g_main = vr::k_ulOverlayHandleInvalid;
+static bool g_kbd = false;  // SteamVR's keyboard is up for the headset address
 
 static int HitAt(float mx, float my) {
-  for (size_t i = 0; i < g_pg->buttons.size(); i++) {
+  for (size_t i = g_pg->buttons.size(); i-- > 0;) {  // the last drawn is on top
     auto &b = g_pg->buttons[i];
     if (mx >= b.x && mx < b.x + b.w && my >= b.y && my < b.y + b.h) return (int)i;
   }
   return -1;
+}
+
+static void Scroll(int lines) {
+  g_log.scroll = std::max(0, g_log.scroll + lines);  // the page clamps the top
+  g_ui = true;
+}
+
+// a click on button i, from the desktop window or the dashboard (vr: the keyboard is SteamVR's)
+static void Activate(int i, bool vr) {
+  if (i < 0 || i >= (int)g_pg->buttons.size()) return;
+  const Button b = g_pg->buttons[i];
+  Page &pg = *g_pg;
+  switch (b.act) {
+    case kCmd: SendCmd(b.arg); break;
+    case kNav:
+      pg.view = b.arg;
+      pg.editing = false;
+      if (pg.view == kLog) { g_log.scroll = 0; g_log.Refresh(); }
+      break;
+    case kToggle: g_set.Toggle(b.arg); break;
+    case kEditHost:
+      if (vr && g_vr_up && g_main != vr::k_ulOverlayHandleInvalid) {
+        g_kbd = vr::VROverlay()->ShowKeyboardForOverlay(g_main, vr::k_EGamepadTextInputModeNormal,
+                                                         vr::k_EGamepadTextInputLineModeSingleLine, vr::KeyboardFlag_Modal,
+                                                         "Headset address", 200, g_set.host.c_str(), 0) ==
+                vr::VROverlayError_None;
+      } else {
+        pg.editing = true;
+        pg.edit = Wide(g_set.host.c_str());
+      }
+      break;
+    case kSaveHost: g_set.SetHost(Narrow(pg.edit)); pg.editing = false; break;
+    case kCancelHost: pg.editing = false; break;
+    case kScroll: Scroll(b.arg); break;
+    case kLogScope: g_log.all = b.arg != 0; g_log.scroll = 0; g_log.Refresh(); break;
+    case kLogLatest: g_log.scroll = 0; break;
+    case kOpenLog: ShellExecuteW(nullptr, L"open", g_log.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); break;
+  }
+  g_ui = true;
 }
 
 static int WinHit(HWND h, LPARAM l) {
@@ -534,11 +880,32 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_SETCURSOR:
       if (LOWORD(l) == HTCLIENT) return TRUE;  // WM_MOUSEMOVE sets it
       break;
+    case WM_MOUSEWHEEL:
+      if (g_pg->view == kLog) Scroll(GET_WHEEL_DELTA_WPARAM(w) / WHEEL_DELTA * 3);
+      return 0;
+    case WM_CHAR:  // typing the headset address
+      if (g_pg->view == kSettings && g_pg->editing) {
+        std::wstring &e = g_pg->edit;
+        if (w == VK_RETURN) { g_set.SetHost(Narrow(e)); g_pg->editing = false; }
+        else if (w == VK_ESCAPE) g_pg->editing = false;
+        else if (w == VK_BACK) { if (!e.empty()) e.pop_back(); }
+        else if (w == 0x16 && OpenClipboard(h)) {  // Ctrl+V
+          if (HANDLE c = GetClipboardData(CF_UNICODETEXT))
+            if (const wchar_t *t = (const wchar_t *)GlobalLock(c)) {
+              for (; *t && e.size() < 200; t++)
+                if (*t >= 32) e += *t;
+              GlobalUnlock(c);
+            }
+          CloseClipboard();
+        } else if (w >= 32 && w != 127 && e.size() < 200) e += (wchar_t)w;
+        g_ui = true;
+      }
+      return 0;
     case WM_LBUTTONDOWN: g_down = WinHit(h, l); SetCapture(h); return 0;
     case WM_LBUTTONUP: {
       ReleaseCapture();
       int hit = WinHit(h, l);
-      if (hit >= 0 && hit == g_down) { SendCmd(g_pg->buttons[hit].cmd); g_ui = true; }
+      if (hit >= 0 && hit == g_down) Activate(hit, false);
       g_down = -1;
       return 0;
     }
@@ -595,6 +962,7 @@ struct Dash {
       return false;
     vr::VROverlay()->SetOverlayWidthInMeters(main, 2.4f);
     vr::VROverlay()->SetOverlayInputMethod(main, vr::VROverlayInputMethod_Mouse);
+    vr::VROverlay()->SetOverlayFlag(main, vr::VROverlayFlags_SendVRDiscreteScrollEvents, true);  // the log page
     vr::HmdVector2_t scale{(float)W, (float)H};
     vr::VROverlay()->SetOverlayMouseScale(main, &scale);
     std::vector<uint8_t> icon;
@@ -640,8 +1008,23 @@ struct Dash {
   }
 };
 
+// the headset address typed on SteamVR's keyboard (its Done comes as an overlay event and a global one: once)
+static void KeyboardDone() {
+  if (!g_kbd) return;
+  g_kbd = false;
+  char text[256] = "";
+  vr::VROverlay()->GetKeyboardText(text, sizeof text);
+  g_set.SetHost(text);
+  g_ui = true;
+}
+
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   LoadBundledFonts();
+  {
+    wchar_t la[MAX_PATH] = L"";
+    GetEnvironmentVariableW(L"LOCALAPPDATA", la, MAX_PATH);
+    g_log.path = std::wstring(la) + L"\\QuestLHSync\\questlhsync.log";
+  }
   int argc = 0;
   LPWSTR *argv = CommandLineToArgvW(GetCommandLineW(), &argc);
   if (argc >= 3 && !wcscmp(argv[1], L"--preview")) {
@@ -655,6 +1038,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
       DrawIcon(rgba, 256);
       return WritePng(path, rgba, 256, 256) ? 0 : 1;
     }
+    if (argc >= 5 && !wcscmp(argv[4], L"log")) {
+      pg.view = kLog;
+      g_log.Refresh();
+    } else if (argc >= 5 && !wcscmp(argv[4], L"settings")) {
+      pg.view = kSettings;
+      g_set.loaded = true;  // a sample: the defaults, recording changed since SteamVR started
+      g_set.b[0].val = true;
+      g_set.host = g_set.host_start = "192.168.1.50";
+    }
+    g_pg = &pg;
     Draw(big, pg, Sample(kind), !strcmp(kind, "stale"));
     Downsample(big, rgba);
     return WritePng(path, rgba, W, H) ? 0 : 1;
@@ -686,10 +1079,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
   Draw(big, pg, st, false);
   HWND win = MakeWindow(inst);
   Dash dash;
-  bool vr_up = false, quit = false;
+  bool quit = false;
   std::vector<uint8_t> rgba;
   double last_upd = 0;
-  DWORD last_change = GetTickCount(), last_draw = 0, next_try = 0, last_check = 0;
+  DWORD last_change = GetTickCount(), last_draw = 0, next_try = 0, last_check = 0, last_log = 0;
   int down = -1;
   while (!quit) {
     MSG msg;
@@ -701,29 +1094,36 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     if (now - last_check >= 1000) {  // also when vrserver crashed or was killed, with no Quit sent
       last_check = now;
       if (!server_up()) {
-        vr_up = false;  // nothing left to shut down
+        g_vr_up = false;  // nothing left to shut down
         break;
       }
     }
     bool have = ReadStatus(st);
     if (!have) memset(&st, 0, sizeof st);
     if (st.state == QLHS_WIRED) break;  // a wired headset: nothing to show, and no dashboard page to join
-    if (!vr_up && have && st.hmd[0] && now >= next_try) {
+    if (!g_vr_up && have && st.hmd[0] && now >= next_try) {
       vr::EVRInitError err = vr::VRInitError_None;
       vr::VR_Init(&err, vr::VRApplication_Overlay);
-      if (err == vr::VRInitError_None && dash.Start()) vr_up = true;
-      else {
+      if (err == vr::VRInitError_None && dash.Start()) {
+        g_vr_up = true;
+        g_main = dash.main;
+        if (!g_set.loaded) g_set.Load();
+        g_dirty = true;
+      } else {
         if (err == vr::VRInitError_None) vr::VR_Shutdown();
         next_try = now + 5000;
       }
     }
-    if (vr_up) {
+    if (g_vr_up) {
       vr::VREvent_t ev;
-      while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev))
+      while (vr::VRSystem()->PollNextEvent(&ev, sizeof ev)) {
         if (ev.eventType == vr::VREvent_Quit) {
           vr::VRSystem()->AcknowledgeQuit_Exiting();
           quit = true;
         }
+        if (ev.eventType == vr::VREvent_KeyboardDone) KeyboardDone();
+        if (ev.eventType == vr::VREvent_KeyboardClosed) g_kbd = false;
+      }
       while (vr::VROverlay()->PollNextOverlayEvent(dash.main, &ev, sizeof ev)) {
         float mx = ev.data.mouse.x, my = H - ev.data.mouse.y;  // overlay mouse y is from the bottom
         switch (ev.eventType) {
@@ -735,20 +1135,32 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
           case vr::VREvent_MouseButtonDown: down = HitAt(mx, my); break;
           case vr::VREvent_MouseButtonUp: {
             int h = HitAt(mx, my);
-            if (h >= 0 && h == down) { SendCmd(pg.buttons[h].cmd); g_ui = true; }
+            if (h >= 0 && h == down) Activate(h, true);
             down = -1;
             break;
           }
+          case vr::VREvent_ScrollDiscrete:
+            if (pg.view == kLog) Scroll((int)std::lround(ev.data.scroll.ydelta * 3));
+            break;
+          case vr::VREvent_KeyboardDone: KeyboardDone(); break;
           case vr::VREvent_OverlayShown: g_dirty = true; break;
         }
       }
       if (quit) break;
     }
+    if (pg.view == kLog && now - last_log >= 1000) {  // new lines; a scrolled view stays on the lines it shows
+      last_log = now;
+      int grew = g_log.Refresh();
+      if (grew) {
+        if (g_log.scroll > 0) g_log.scroll += grew;
+        g_dirty = true;
+      }
+    }
     if (st.updated != last_upd) { last_upd = st.updated; last_change = now; }
     bool stale = !have || now - last_change > 3000;
     if (memcmp(&st, &prev, sizeof st)) { prev = st; g_dirty = true; }
     bool win_vis = win && IsWindowVisible(win) && !IsIconic(win);
-    bool dash_vis = vr_up && vr::VROverlay()->IsOverlayVisible(dash.main);
+    bool dash_vis = g_vr_up && vr::VROverlay()->IsOverlayVisible(dash.main);
     if ((win_vis || dash_vis) && (g_ui || ((g_dirty || now - last_draw > 1000) && now - last_draw >= 200))) {
       Draw(big, pg, st, stale);
       if (win_vis) InvalidateRect(win, nullptr, FALSE);
@@ -761,7 +1173,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     MsgWaitForMultipleObjects(0, nullptr, FALSE, 30, QS_ALLINPUT);
   }
-  if (vr_up) vr::VR_Shutdown();
+  if (g_vr_up) vr::VR_Shutdown();
   if (win) DestroyWindow(win);
   ReleaseMutex(mutex);
   return 0;
