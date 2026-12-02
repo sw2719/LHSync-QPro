@@ -1,23 +1,26 @@
 # LHSync QPro
 
-A fork of [QuestLHSync](https://github.com/CreoleVR/QuestLHSync) by CreoleVR,
-renamed to tell the two apart. It keeps QuestLHSync's SteamVR driver id,
-settings key (`driver_questlhsync`), data folder
-(`%LOCALAPPDATA%\QuestLHSync`) and Magisk module id, so it replaces a
-QuestLHSync install rather than sitting beside one, and keeps its calibration
-and saved alignment.
+This project is a fork of [QuestLHSync](https://github.com/CreoleVR/QuestLHSync) by CreoleVR.
 
-Lighthouse trackers, controllers and base stations aligned to a Quest's or a
-Steam Frame's own tracking, with nothing mounted on the headset. The headset's
+LHSync QPro is developed and tested on the **Meta Quest Pro**.
+While it still does work on Quest 3/3S, Steam Frame and Galaxy XR, they're supported on a best-effort basis.
+Nothing is tuned or tested on them, and fixes specific to them only come from upstream
+[QuestLHSync](https://github.com/CreoleVR/QuestLHSync).
+
+# Overview
+
+Lighthouse trackers and controllers aligned to a Quest's or a
+Steam Frame's own tracking, with no tracker mounted to HMD required. The headset's
 tracking cameras see the laser flashes of SteamVR base stations, and
-LHSync QPro uses them to keep the lighthouse space lined up with the
-headset's while you play. No SpaceCalibrator, no tracker strapped to your head.
+LHSync QPro uses them to keep the lighthouse space aligned with the
+headset's tracking space.
 
 It has two parts: a **headset part**, which serves what the cameras see on your
 local network (a Magisk module on a Quest, a user service and a small SteamVR
 driver on a Steam Frame), and a **SteamVR driver** for the PC, which solves the
-alignment, applies it to every lighthouse device and adds a page to the SteamVR
-dashboard.
+alignment and applies it to every lighthouse device.
+
+![The LHSync QPro dashboard page](docs/hboard.png)
 
 Steam Frame support is by [@NotZoeyDev](https://github.com/NotZoeyDev).
 
@@ -25,27 +28,18 @@ Galaxy XR support is by [@stearnsbq](https://github.com/stearnsbq), with the
 [questlhsync-galaxy-xr](https://github.com/stearnsbq/questlhsync-galaxy-xr)
 headset module.
 
-![The LHSync QPro dashboard page](docs/dashboard.png)
-
-**Headsets.** LHSync QPro is developed and tested on the **Meta Quest Pro**.
-Quest 3/3S, Steam Frame and Galaxy XR still work: they run the same SteamVR
-driver, and Quest 3/3S the same Magisk module, so they get this fork's changes
-too. But they're supported on a best-effort basis: nothing here is tuned or
-tested on them, and fixes specific to them come from upstream
-[QuestLHSync](https://github.com/CreoleVR/QuestLHSync).
-
 ## Requirements
 
-- A **Quest Pro** (or, best-effort, a **Quest 3 or Quest 3S**), rooted with
-  [Magisk](https://github.com/topjohnwu/Magisk).
-- Or, best-effort, a **Steam Frame**. No root, no developer password:
-  everything installs as your user.
-- **SteamVR base stations**, 1.0 or 2.0.
-- **Windows with SteamVR**, with the headset streamed by anything: Steam Link,
-  Link, Air Link, Virtual Desktop, ALVR, CreoleCast...
+- **A supported headset**
+  - Quest Pro
+  - Quest 3/3S (best-effort)
+  - Steam Frame (best-effort)
+  - Galaxy XR (best-effort)
+- **SteamVR Base stations 1.0 or 2.0**,
+- **Windows with SteamVR**, with headset running PCVR streaming app.
 - The PC and the headset on the **same local network**.
-- At least **one lighthouse device switched on** (a tracker or an Index
-  controller). SteamVR only shows base stations while one is on.
+- At least **one lighthouse device switched on** (e.g., a tracker or an Index
+  controller). SteamVR only sees base stations while one is on.
 
 ## Install
 
@@ -91,25 +85,21 @@ Each device has its own file in
 3. Turn off SpaceCalibrator, OpenVR-SpaceSync or anything else that moves
    lighthouse devices. Two tools correcting the same devices fight each other.
 
-## Use
+## First Use
 
-Start SteamVR as usual. LHSync finds the headset by itself. Its page is in
-the SteamVR dashboard, with a copy on the desktop.
+1. Start SteamVR as usual after connecting headset with LHSync QPro.
+    - LHSync should find the headset by itself. If it doesn't, try entering headset's IP address in the settings manually.
+    - If you need to look at the status or adjust settings, open the dashboard and open LHSync QPro, or alternatively use the desktop window. 
 
-The first time, look around so the cameras catch the base stations (the
-Frame uses only its two upper cameras: the lower pair looks at the floor, not
-at the base stations). It locks within about half a minute,
-and after that starts from the saved alignment. Wear a tracker or hold a
-controller meanwhile: when two base stations could be either way round, the
-devices you wear or hold decide.
+2. Look around so the cameras catch the base stations.
+    - On Quest Pro or 3/3S, the side cameras are used so point the side cameras towards base stations instead of directly looking at them.
+    - On a Steam Frame, upper tracking cameras are used.
+    - It should lock to an alignment within about half a minute.
+    - Wear trackers or hold controllers in hands during this process. When base stations could be either way round, the
+    devices you wear or hold solve the direction.
 
-With three base stations, glance at the third one too. LHSync's reference
-frame keeps whatever tilt SteamVR's lighthouse space had when it was first
-seen, and with two base stations in view a tilt of 1.5° puts trackers on the
-floor 15 cm to the side. Once the cameras have seen three base stations well
-enough to tell, LHSync levels the reference frame with the headset's
-gravity and keeps the level in `stations.json`. With two, the lighthouse
-controllers' and trackers' accelerometers level it as they move about.
+3. After play spaces are aligned, you can start playing.
+    - If alignment feels a bit off, try pointing side cameras to base stations while you play.
 
 - **Pause corrections** holds lighthouse devices where they are.
 - **Record session** saves what the driver receives to a file, for bug reports.
@@ -128,36 +118,41 @@ other's alignment or pose timing. The `state.json` of earlier versions moves to
 the first headset that connects. `stations.json`, the reference frame of your
 base stations, is shared by all headsets.
 
-## Settings
+## Settings file
 
-Optional, in `steamvr.vrsettings` under `"driver_questlhsync"`. The dashboard app's Settings page changes `record`, `host`, `steadyStations`,
-`gravity` and `anyHmd` for you; like edits of the file, they apply the next time SteamVR starts:
+Settings for LHSync QPro's SteamVR driver is located in `steamvr.vrsettings` under `"driver_questlhsync"`. 
+`enable` and `headset` is only adjustable by manually editing config file.
 
-| Key | Default | |
+| Key | Default value | Explanation |
 |---|---|---|
-| `enable` | `true` | `false` turns LHSync off |
-| `host` | `""` | The headset's IP address(es), comma-separated, for networks that drop broadcasts |
-| `headset` | `""` | A headset serial to prefer when several answer |
-| `anyHmd` | `false` | Use SteamVR's headset even when it isn't named a Quest Pro, 3, 3S or Steam Frame |
-| `record` | `false` | Record every session (same as the button) |
-| `gravity` | `true` | `false` turns levelling by the lighthouse devices' accelerometers off |
+| `enable` | `true` | Enable/disable LHSync driver |
+| `host` | `""` | The headset's IP address(es), comma-separated. Use for networks that drop broadcasts |
+| `headset` | `""` | A preferred headset's serial when multiple headsets answer |
+| `anyHmd` | `false` | Run LHSync QPro even when connected headset isn't supported |
+| `record` | `false` | Record every session (same as the button every time) |
+| `gravity` | `true` | `false` turns off levelling by the lighthouse devices' accelerometers |
 | `steadyStations` | `true` | `false` lets SteamVR move base stations by each new measurement instead of their average |
 
 With a wired headset (SteamVR's headset is a lighthouse one, or tracked by a driver that isn't a streamer's: Index, Vive, Windows Mixed Reality, ...), LHSync switches itself off: no corrections, no levelling, no base station averaging, and the dashboard closes. `anyHmd` keeps it on for a headset it wouldn't otherwise accept (never a lighthouse one).
 
 ## Troubleshooting
 
-- **"Looking for the headset":** the headset must be awake and on the same
-  network. If your router drops broadcasts, set `host`.
+- **"Looking for the headset":**
+  The headset must be awake and on the same
+  network. If your router drops broadcasts, set headset IP in settings.
+  
 - **"No camera frames":** the cameras only run while the headset tracks. Put it
-  on. If it stays there, check `%LOCALAPPDATA%\QuestLHSync\questlhsync.log`:
+  on. If it still doesn't work, check `%LOCALAPPDATA%\QuestLHSync\questlhsync.log`:
   a `no camera buffers found` line means the headset part doesn't know this
   headset or OS build yet. Please open an issue with that line. On the Frame, a
   "questlhsync_frame SteamVR driver isn't running" line means SteamVR on the
-  headset hasn't restarted since the install:
-  `systemctl --user restart steamvr.service`.
-- **"Waiting for base stations":** switch on a tracker or controller.
-- **"Finding the base stations" for a long time:** face each base station for a
+  headset hasn't restarted since the install. Run the following in terminal:
+  ```systemctl --user restart steamvr.service```
+  
+- **"Waiting for base stations":** Turn at least one tracker or a controller tracked by lighthouse.
+  Or check if base stations are on and not off or in standby/sleep.
+  
+- **"Finding the base stations" for a long time:** Point the cameras to each base station for a
   few seconds.
 
 ## Privacy and security
