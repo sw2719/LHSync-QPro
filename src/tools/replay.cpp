@@ -19,7 +19,7 @@
 
 int main(int argc, char **argv) {
   std::string log, calib, dir, outp, xfp;
-  bool learn = false, learn_grid = false, pings = false;
+  bool learn = false, learn_grid = false, pings = false, front = false;
   double expo = -1;
   std::map<std::string, int> chans;
   for (int i = 1; i < argc; i++) {
@@ -37,6 +37,7 @@ int main(int argc, char **argv) {
     else if (a == "--learn") learn = true;
     else if (a == "--learn-grid") learn_grid = true;
     else if (a == "--pings") pings = true;
+    else if (a == "--front") front = true;  // the recorded G lines (front cameras) as sightings, as frontCameras does
     else log = a;
   }
   if (log.empty() || calib.empty()) { fprintf(stderr, "usage: qlhs_replay <log> --calib file --dir statedir [--out f] [--learn] [--expo s]\n"); return 2; }
@@ -50,6 +51,7 @@ int main(int argc, char **argv) {
   cfg.arrival_clock = !pings;
   cfg.learn_timing = learn;
   cfg.learn_grid = learn_grid;
+  cfg.front = front;
   Sync sync(cfg, logfn);
   if (expo >= 0) sync.ForceExpo(expo);
   sync.SetStreamer("replay");

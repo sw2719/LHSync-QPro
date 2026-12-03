@@ -521,6 +521,7 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     bool front = s->GetBool(kSection, "frontCameras", &e);  // experimental, off unless set
     front = e == vr::VRSettingsError_None && front;
     link_->SetFront(front);
+    g_sync->SetFront(front);
     if (front) Log("frontCameras: asking the headset for its front cameras' spots");
   }
 

@@ -146,7 +146,8 @@ bool Optics::Load(const std::string &json, std::string *err) {
     }
     for (int j = 0; j < 6; j++) k.k[j] = dc[j];
     k.p[0] = dc[6]; k.p[1] = dc[7];
-    k.ir = sensor && sensor->t == JVal::Str && sensor->s == "OV7251" ? kIR : 1.0;
+    // the front cameras (OG01A) too: their dots came out 0.432% further out than the calibration (a Quest Pro session)
+    k.ir = sensor && sensor->t == JVal::Str && (sensor->s == "OV7251" || sensor->s == "OG01A") ? kIR : 1.0;
     k.valid = true;
     n++;
   }
@@ -852,6 +853,7 @@ void Solver::Reset(const X4 &x) {
 void Solver::Clear() {
   std::lock_guard<std::mutex> g(m_);
   rt_.clear(); rg_.clear(); ro_.clear(); rd_.clear(); rc_.clear(); rb_.clear(); ra_.clear();
+  ft_.clear(); fo_.clear(); fd_.clear(); fc_.clear();
   frames_.clear();
   has_x_ = has_anchor_ = has_acq_x_ = false;
   x_ = anchor_ = acq_x_ = X4{};
@@ -875,6 +877,33 @@ void Solver::Add(double t, V3 o, V3 d, double gt, int cam, bool bright, double s
   std::lock_guard<std::mutex> g(m_);
   rt_.push_back(t); ro_.push_back(o); rd_.push_back(d); rg_.push_back(gt); rc_.push_back(cam); rb_.push_back(bright);
   ra_.push_back((float)sr);
+}
+
+void Solver::AddFront(double t, V3 o, V3 d, int cam) {
+  std::lock_guard<std::mutex> g(m_);
+  ft_.push_back(t); fo_.push_back(o); fd_.push_back(d); fc_.push_back(cam);
+}
+
+// the front cameras' dots since t0, as Rays (B 2: a front dot; no solid angle, which FromStation reads as a dot's)
+Solver::Rays Solver::GetFront(double t0) {
+  std::lock_guard<std::mutex> g(m_);
+  if (!ft_.empty() && ft_.front() < ft_.back() - kKeep) {
+    size_t j = std::lower_bound(ft_.begin(), ft_.end(), ft_.back() - kKeep) - ft_.begin();
+    ft_.erase(ft_.begin(), ft_.begin() + j);
+    fo_.erase(fo_.begin(), fo_.begin() + j);
+    fd_.erase(fd_.begin(), fd_.begin() + j);
+    fc_.erase(fc_.begin(), fc_.begin() + j);
+  }
+  Rays r;
+  size_t j = std::lower_bound(ft_.begin(), ft_.end(), t0) - ft_.begin();
+  r.T.assign(ft_.begin() + j, ft_.end());
+  r.O.assign(fo_.begin() + j, fo_.end());
+  r.D.assign(fd_.begin() + j, fd_.end());
+  r.C.assign(fc_.begin() + j, fc_.end());
+  r.G.assign(r.T.size(), std::numeric_limits<double>::quiet_NaN());
+  r.B.assign(r.T.size(), 2);
+  r.A.assign(r.T.size(), 0.0f);
+  return r;
 }
 
 void Solver::Replace(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
@@ -2353,26 +2382,39 @@ StepStat Solver::Step(double /*now*/) {
         st.jump = true;
         r = GetRays(since_);
       }
-      FitR f = Fit(x_, S, Z, r, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
+      // the front cameras' dots (AddFront) join the running fit and its support here, and only those within INLIER of
+      // a station where the fit puts it: the jump check above and the lights below don't see them
+      Rays rf = r;
+      {
+        Rays fr = GetFront(since_ > now - WIN ? since_ : now - WIN);
+        for (size_t n = 0; n < fr.size(); n++) {
+          int kk; double a;
+          Nearest(P, Zq, fr.O[n], fr.D[n], kk, a);
+          if (!(a < INLIER)) continue;
+          rf.T.push_back(fr.T[n]); rf.O.push_back(fr.O[n]); rf.D.push_back(fr.D[n]); rf.G.push_back(fr.G[n]);
+          rf.C.push_back(fr.C[n]); rf.B.push_back(fr.B[n]); rf.A.push_back(fr.A[n]);
+        }
+      }
+      FitR f = Fit(x_, S, Z, rf, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
       if (f.ok) {
         x_ = f.x;
         if (f.cond || !has_anchor_) { anchor_ = f.x; has_anchor_ = true; }
       }
       st.cond = f.cond;
       std::vector<int> cnt;
-      Support(x_, S, Z, r, INLIER, cnt);
+      Support(x_, S, Z, rf, INLIER, cnt);
       Predict(x_, S, Z, P, Zq);
       std::vector<double> in;
-      for (size_t n = 0; n < r.size(); n++) {
+      for (size_t n = 0; n < rf.size(); n++) {
         int kk; double a;
-        Nearest(P, Zq, r.O[n], r.D[n], kk, a);
+        Nearest(P, Zq, rf.O[n], rf.D[n], kk, a);
         if (a < INLIER) {
           in.push_back(a);
           double &l = st.last[keys[kk]];
-          l = std::max(l, r.T[n]);
-          if (r.B[n] && !r.A.empty()) {
-            double d = norm(P[kk] - r.O[n]);
-            if (r.A[n] * d * d <= kMaxSource) sz.push_back(r.A[n] * d);
+          l = std::max(l, rf.T[n]);
+          if (rf.B[n] == 1 && !rf.A.empty()) {
+            double d = norm(P[kk] - rf.O[n]);
+            if (rf.A[n] * d * d <= kMaxSource) sz.push_back(rf.A[n] * d);
             else big++;
           }
         }
@@ -3344,29 +3386,27 @@ FILE *g_ray_dump = nullptr;
 // one lhsight line: "F cam k t_us mean nblobs [x y npx peak]..." (x, y in pixels * 10), or a front camera's short
 // frame "G cam k t_us mean nspots [x y npx peak contrast]..." (sent only when the driver asked for them)
 void Sync::OnLine(double pc, const char *line) {
-  if (line[0] == 'G' && line[1] == ' ') {  // recorded and counted; not sightings yet
-    Rec(pc, "%s", line);
-    int cam, nb, mean;
-    unsigned k;
-    long long tus;
-    if (sscanf(line, "G %d %u %lld %d %d", &cam, &k, &tus, &mean, &nb) < 5 || nb < 0) return;
-    std::lock_guard<std::mutex> g(net_);
-    if (!front_said_) {
-      log_(Fmt("front cameras: spots coming in (camera %d first), recorded but not used for tracking", cam));
-      front_said_ = true;
-    }
-    spots_.front_frames++;
-    spots_.front_seen += nb;
-    return;
-  }
-  if (line[0] != 'F' || line[1] != ' ') return;
+  const bool front = line[0] == 'G';  // a front camera's short frame: its dots go to Solver::AddFront (cfg_.front)
+  if ((line[0] != 'F' && !front) || line[1] != ' ') return;
   Rec(pc, "%s", line);
   int cam, nb;
   unsigned k;
   long long tus;
   int mean, off = 0;
-  if (sscanf(line, "F %d %u %lld %d %d%n", &cam, &k, &tus, &mean, &nb, &off) < 5) return;
+  if (sscanf(line + 1, " %d %u %lld %d %d%n", &cam, &k, &tus, &mean, &nb, &off) < 5) return;
+  off += 1;
   std::lock_guard<std::mutex> g(net_);
+  if (front) {
+    if (nb < 0) return;
+    if (!front_said_) {
+      log_(Fmt(cfg_.front ? "front cameras: spots coming in (camera %d first), used near the stations to hold the fit"
+                          : "front cameras: spots coming in (camera %d first), recorded but not used for tracking", cam));
+      front_said_ = true;
+    }
+    spots_.front_frames++;
+    spots_.front_seen += nb;
+    if (!cfg_.front) return;
+  }
   if (have_optics_ && !optics_.Used(cam)) return;  // a camera that can't see the base stations: not worth a frame grid
   nframes_++;
   double hs = tus / 1e6;
@@ -3389,23 +3429,26 @@ void Sync::OnLine(double pc, const char *line) {
   {
     const char *s = line + off;
     for (int i = 0; i < nb; i++) {
-      int x10, y10, npx, peak, used = 0;
-      if (sscanf(s, " %d %d %d %d%n", &x10, &y10, &npx, &peak, &used) < 4) break;
+      int x10, y10, npx, peak, con, used = 0;  // a G line's spots carry a fifth number, the contrast
+      if ((front ? sscanf(s, " %d %d %d %d %d%n", &x10, &y10, &npx, &peak, &con, &used)
+                 : sscanf(s, " %d %d %d %d%n", &x10, &y10, &npx, &peak, &used)) < (front ? 5 : 4)) break;
       s += used;
       bl.push_back({x10, y10, npx, peak});
     }
   }
   nb = (int)bl.size();
-  spots_.frames++;
-  spots_.seen += nb;
-  if (!have_optics_) { spots_.other += nb; return; }
+  if (!front) {  // the status line's counts are the side cameras'
+    spots_.frames++;
+    spots_.seen += nb;
+  }
+  if (!have_optics_) { if (!front) spots_.other += nb; return; }
   double hg = have_lag ? hs - lag : std::numeric_limits<double>::quiet_NaN();  // frame time, headset clock
   if (have_lag && grid_.period(cam) > 0) solver_.SetFramePeriod(grid_.period(cam));
   double grid_pc;
-  if (!clock_.Map(hs - (have_lag ? lag : 0.0), grid_pc)) { spots_.other += nb; return; }
+  if (!clock_.Map(hs - (have_lag ? lag : 0.0), grid_pc)) { if (!front) spots_.other += nb; return; }
   double expo = expo_;
   double t = grid_pc - expo - (have_lag ? 0.0 : kLagFallback);
-  waiting_.push_back({pc, t, hg, grid_pc, cam, have_lag, std::move(bl)});
+  waiting_.push_back({pc, t, hg, grid_pc, cam, have_lag, std::move(bl), front});
   // the frames whose head pose is in (one after their pose time), or that waited long enough, oldest first
   while (!waiting_.empty()) {
     V3 lp;
@@ -3424,6 +3467,17 @@ void Sync::Use(const Shot &f) {
   const std::vector<Spot> &bl = f.bl;
   M3 R; V3 p;
   double w;
+  if (f.front) {  // a front camera's dots: as sightings, but kept apart (Solver::AddFront); no timing, lamps or frames
+    if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) return;
+    if (room_ours_ && !room_settled_) return;
+    for (const Spot &b : bl) {
+      V3 o, d;
+      if (b.npx > kMaxPx || !optics_.Ray(cam, b.x10 / 10.0 - 0.5, b.y10 / 10.0 - 0.5, o, d)) continue;
+      solver_.AddFront(t, p + R * o, R * d, cam);
+      spots_.front_used++;
+    }
+    return;
+  }
   if (!poses_.At(t, R, p) || !poses_.Speed(t, w)) { spots_.other += nb; return; }
   bool still = poses_.Still(t);
   {  // while SteamVR's headset stands still, do the lamps and windows the cameras see stand still too?

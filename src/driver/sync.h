@@ -32,7 +32,8 @@ using X4 = std::array<double, 4>;  // yaw, tx, ty, tz
 
 constexpr double kIR = 1 / 1.00434;  // side cameras (OV7251): the near-IR laser images 0.434% further out than the
                                      // visible-light calibration predicts (lateral colour); measured on 4 Quest Pro
-                                     // sessions, and assumed for the Quest 3's (the same sensor)
+                                     // sessions, and assumed for the Quest 3's (the same sensor). The front cameras
+                                     // (OG01A): 0.432%, one session
 constexpr int kMaxCam = 16;             // camera ids 0..15
 constexpr double kLagFallback = 0.005;  // s, typical poll lag while the frame grid isn't known yet
 constexpr double kExpoArrival = 0.020;  // s, grid -> exposure with the arrival-envelope clock (logs without round trips)
@@ -337,6 +338,12 @@ class Solver {
   void Replace(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
                const std::vector<double> &G, const std::vector<int> &C, const std::vector<char> &B,
                const std::vector<float> &A);  // rays >= from
+  // a front camera's dot (Sync, with SyncConfig::front): kept apart from Add's rays. Only Step's running fit and its
+  // support take them, and only within INLIER of a station where the current fit puts it: they can hold or nudge a
+  // fit, never start, replace or flip one (acquisition, the mirror, jump and identity checks, levelling, timing and the
+  // lights never see them). The front cameras catch a station's faint dot in about half their short frames while it's
+  // within ~45 deg of their axis, mostly where no side camera has it in view (straight ahead, lying back)
+  void AddFront(double t, V3 o, V3 d, int cam);
   void SetStation(const std::string &serial, V3 p, const M3 &R);
   void SetChannel(const std::string &serial, int channel);
   // Lights that aren't base stations (a lamp, a station's reflection), in SteamVR's raw frame: a sighting closest to
@@ -396,6 +403,10 @@ class Solver {
   std::vector<int> rc_;
   std::vector<char> rb_;
   std::vector<float> ra_;
+  std::vector<double> ft_;   // AddFront's dots: time, origin, direction, camera
+  std::vector<V3> fo_, fd_;
+  std::vector<int> fc_;
+  Rays GetFront(double t0);
   std::map<std::string, std::pair<V3, M3>> S_;
   std::map<std::string, int> ch_;
   std::map<std::string, V3> fix_;
@@ -499,6 +510,8 @@ struct SyncConfig {
   bool arrival_clock = false;  // old logs: no round trips, fixed EXPO
   bool learn_timing = true;
   bool learn_grid = false;     // tools: learn the frame period even on a Quest Pro
+  bool front = false;          // the front cameras' dots (G lines) as sightings for tracking (Solver::AddFront); off:
+                               // G lines are only recorded and counted (the driver's frontCameras, qlhs_replay --front)
 };
 
 struct Transform { bool active = false; Quat q; V3 t; };  // raw lighthouse -> Quest
@@ -522,6 +535,7 @@ class Sync {
   // the older sightings. Not ours: neither.
   void SetRoomSource(bool ours, bool settled, uint64_t epoch) { room_ours_ = ours; room_settled_ = settled; room_epoch_ = epoch; }
   void SetStreamer(const std::string &system);
+  void SetFront(bool on) { std::lock_guard<std::mutex> g(net_); cfg_.front = on; }  // SyncConfig::front
   // the headset this session talks to (its serial and model from its hello): state.json is kept per headset. Safe from
   // any thread; Tick takes it up
   void SetHeadset(const std::string &serial, const std::string &model);
@@ -552,7 +566,7 @@ class Sync {
   Status GetStatus(double now);
   // the cameras' bright spots so far, and what became of them
   struct Spots { long frames = 0, seen = 0, used = 0, still = 0, fast = 0, big = 0, other = 0, dim = 0, unsettled = 0;
-                 long front_frames = 0, front_seen = 0; };  // front cameras' frames and spots (G lines)
+                 long front_frames = 0, front_seen = 0, front_used = 0; };  // front cameras' frames and spots (G lines)
   Spots spots() { std::lock_guard<std::mutex> g(net_); return spots_; }
   static std::string Describe(const Spots &from, const Spots &to);
   void StationsForDump(std::vector<std::string> &keys, std::vector<V3> &S) const {  // tools
@@ -619,7 +633,7 @@ class Sync {
   long img_moved_ = 0, img_still_ = 0;  // under net_: of those, while SteamVR's headset stands still
   // under net_: short frames waiting for their head pose (kPoseWait), in arrival order
   struct Spot { int x10, y10, npx, peak; };
-  struct Shot { double pc, t, hg, grid_pc; int cam; bool have_lag; std::vector<Spot> bl; };
+  struct Shot { double pc, t, hg, grid_pc; int cam; bool have_lag; std::vector<Spot> bl; bool front = false; };
   std::deque<Shot> waiting_;
   void Use(const Shot &f);  // under net_
   double still_since_ = -1;
