@@ -3,8 +3,11 @@
 // laser flashes to the QuestLHSync SteamVR driver on the LAN. The headset's own parts are behind headset.h.
 //   UDP 47281  discovery: "QLHS?" -> "QLHS 1 <serial> <tcp port> <model> <idle|capturing>"
 //   TCP 47280  per client: "H QuestLHSync 1 serial=.. model=.. fw=.. module=..", "C <len> <name>" + the camera
-//              calibration (read-only), then lhsight's lines (F/T/I/W/E) as they come.
-//              The client sends "P <seq> <pc_ns>"; the reply "Q <seq> <pc_ns> <mono_ns>" is its clock sync.
+//              calibration (read-only), then lhsight's lines (F/G/T/I/W/E) as they come.
+//              The client sends "P <seq> <pc_ns>"; the reply "Q <seq> <pc_ns> <mono_ns>" is its clock sync. It may send
+//              "O front 1" (right after connecting): it wants the front cameras' G lines; lhsight is restarted with them
+//              while any client wants them (on a headset that can search them: lhsight then says "I front cameras ...").
+//              Older daemons ignore the line.
 // lhsight (the headset's camera reader: reads the camera buffers, writes nothing) runs only while a client is connected,
 // and is stopped a few seconds after the last one leaves.
 #include <arpa/inet.h>
@@ -60,9 +63,11 @@ struct client {
   char in[1024];
   size_t ilen;
   double last_rx;
+  int front;  // asked for the front cameras
 };
 static struct client cl[MAXC];
 static int ncl;
+int hs_front;  // the camera reader runs (or will start) with the front cameras: some client asked
 
 static void cl_close(int i) {
   close(cl[i].fd);
@@ -147,7 +152,7 @@ static int child_fd = -1;
 static char cbuf[1 << 16];
 static size_t clen;
 static double stop_at, kill_at, restart_at;
-static int failures;
+static int failures, restarting;  // restarting: stopped on purpose (the front cameras changed), start again at once
 
 static void start_capture(void) {
   int p[2];
@@ -182,7 +187,10 @@ static void reap(void) {
     if (child_fd >= 0) { close(child_fd); child_fd = -1; }
     child = 0;
     kill_at = 0;
-    if (ncl) {
+    if (restarting) {
+      restarting = 0;
+      if (ncl) restart_at = mono();
+    } else if (ncl) {
       failures++;
       double wait = failures < 3 ? 2 : failures < 6 ? 10 : 30;
       say("W lhsight exited (status %d), restarting in %.0f s", st, wait);
@@ -207,7 +215,7 @@ static void pump(void) {
       if (cbuf[i] != '\n') continue;
       char *ln = cbuf + s;
       size_t len = i - s + 1;
-      if (len >= 2 && strchr("FTIWE", ln[0]) && ln[1] == ' ') {
+      if (len >= 2 && strchr("FGTIWE", ln[0]) && ln[1] == ' ') {
         if (ln[0] == 'F') failures = 0;
         broadcast(ln, len);
       } else if (len > 1) {
@@ -307,7 +315,8 @@ int main(int argc, char **argv) {
             logi("client connected (%d)", ncl);
             if (child > 0 && kill_at) logi("client back while lhsight stops: restarting it after");
             stop_at = 0;
-            if (child <= 0) { failures = 0; restart_at = now; }
+            // a moment for its "O" line, so lhsight starts with the cameras it wants (not restarted right after)
+            if (child <= 0) { failures = 0; restart_at = now + 0.5; }
           }
         }
       }
@@ -330,10 +339,13 @@ int main(int argc, char **argv) {
           c->in[j] = 0;
           unsigned seq;
           long long pc;
+          int on;
           if (sscanf(c->in + s, "P %u %lld", &seq, &pc) == 2) {
             char r[96];
             int k = snprintf(r, sizeof r, "Q %u %lld %lld\n", seq, pc, t);
             cl_queue(c, r, k);
+          } else if (sscanf(c->in + s, "O front %d", &on) == 1) {
+            c->front = on != 0;
           }
           s = j + 1;
         }
@@ -348,6 +360,17 @@ int main(int argc, char **argv) {
     reap();
     for (int i = 0; i < ncl; i++) cl_flush(i);
 
+    // the front cameras while any client wants them: a running lhsight is restarted with or without them
+    int want = 0;
+    for (int i = 0; i < ncl; i++) want |= cl[i].front;
+    if (want != hs_front) {
+      hs_front = want;
+      if (ncl && child > 0 && !kill_at) {  // with no client left it's stopped soon anyway
+        logi("lhsight restarts %s the front cameras", want ? "with" : "without");
+        restarting = 1;
+        stop_capture();
+      }
+    }
     // lhsight runs while someone listens
     if (ncl) {
       idle_since = 0;

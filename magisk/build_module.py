@@ -1,17 +1,20 @@
 """Builds the LHSync Magisk module: out/LHSync-quest-module-<version>.zip
 
   lhsyncd       ../src/headset/lhsyncd.c (shared with the Steam Frame) + src/quest.c, NDK clang for arm64 (Android 10+)
-  lhsight.js    src/lhsight.js with src/lhsight.c inlined (Frida CModule), no time limit
+  lhsight.js    src/lhsight.js with src/lhsight.c inlined (Frida CModule), no time limit, and src/front.c as a flat code
+                image (NDK clang -O2: no imports, globals or relocations, so lhsight.js can copy it into executable memory)
   frida-inject  Frida 17.10.0 android-arm64, downloaded once from Frida's GitHub release into frida/ (checked by hash)
 
 The NDK comes from ANDROID_NDK_HOME / ANDROID_NDK_ROOT, else the newest one in the Android SDK (ANDROID_HOME or
 %LOCALAPPDATA%/Android/Sdk).
 """
+import base64
 import glob
 import hashlib
 import lzma
 import os
 import re
+import struct
 import subprocess
 import sys
 import urllib.request
@@ -60,6 +63,38 @@ def frida_inject():
     return data
 
 
+def front_image(cc):
+    """src/front.c as one flat code image for lhsight.js: (base64, offset of front_scan). Built as a shared library with
+    no libc, then laid out by its loadable segments the way a loader would; refused if anything in it would need a
+    relocation or an import (it runs wherever lhsight.js copies it)."""
+    so = os.path.join(HERE, "build", "front.so")
+    subprocess.run([cc, "--target=aarch64-linux-android29", "-O2", "-fPIC", "-ffreestanding", "-fno-stack-protector",
+                    "-fvisibility=hidden", "-fno-asynchronous-unwind-tables", "-fno-unwind-tables", "-nostdlib", "-shared",
+                    "-Wl,-Bsymbolic", "-Wl,-z,defs", "-Wl,-z,max-page-size=4096", "-Wall", "-o", so,
+                    os.path.join(HERE, "src", "front.c")], check=True)
+    readelf = os.path.join(os.path.dirname(cc), "llvm-readelf.exe")
+    relocs = subprocess.run([readelf, "-r", so], capture_output=True, text=True, check=True).stdout
+    if "R_AARCH64" in relocs:
+        sys.exit("front.c needs relocations: it can't run as a flat image\n" + relocs)
+    elf = open(so, "rb").read()
+    phoff, = struct.unpack_from("<Q", elf, 0x20)
+    phentsize, phnum = struct.unpack_from("<HH", elf, 0x36)
+    loads = []
+    for i in range(phnum):
+        p_type, _, p_offset, p_vaddr, _, p_filesz, p_memsz, _ = struct.unpack_from("<IIQQQQQQ", elf, phoff + i * phentsize)
+        if p_type == 1:  # PT_LOAD
+            loads.append((p_offset, p_vaddr, p_filesz, p_memsz))
+    image = bytearray(max(v + m for _, v, _, m in loads))
+    for off, vaddr, filesz, _ in loads:
+        image[vaddr:vaddr + filesz] = elf[off:off + filesz]
+    syms = subprocess.run([readelf, "--dyn-syms", "-W", so], capture_output=True, text=True, check=True).stdout
+    off = [int(f[1], 16) for f in (l.split() for l in syms.splitlines())
+           if len(f) >= 8 and f[3] == "FUNC" and f[6] != "UND" and f[7] == "front_scan"]
+    if len(off) != 1:
+        sys.exit("front.c: no front_scan export\n" + syms)
+    return base64.b64encode(bytes(image)).decode(), off[0]
+
+
 def main():
     os.makedirs(os.path.join(HERE, "build"), exist_ok=True)
     os.makedirs(OUT, exist_ok=True)
@@ -70,7 +105,8 @@ def main():
                    check=True)
     js = open(os.path.join(HERE, "src", "lhsight.js"), encoding="utf-8").read()
     c = open(os.path.join(HERE, "src", "lhsight.c"), encoding="utf-8").read()
-    js = js.replace("@CSRC@", c).replace("@DUR@", "0")
+    img, off = front_image(clang())
+    js = js.replace("@CSRC@", c).replace("@DUR@", "0").replace("@FRONT_IMG@", img).replace("@FRONT_OFF@", str(off))
     prop = open(os.path.join(HERE, "module", "module.prop.in"), encoding="utf-8").read()
     prop = prop.replace("@VERSION@", VERSION).replace("@CODE@", str(CODE))
     zpath = os.path.join(OUT, f"LHSync-quest-module-{VERSION.lstrip('v')}.zip")

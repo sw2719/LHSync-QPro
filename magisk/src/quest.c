@@ -81,8 +81,9 @@ int hs_calibration(char **data, size_t *len, char *name, size_t n) {
 // ---------------------------------------------------------------- the cameras lhsight reads, from the calibration
 // "CameraCalibration": [{"Id": "2", "SensorType": "OV7251", "Shutter": {"Type": "Global"}, "ImageSize": [640, 480],
 // ...}, ...] -> "id:w:h:scan,..." for the global-shutter (tracking) cameras. scan 1 for the side cameras (OV7251):
-// the Quest Pro's front pair (OG01A) only ever saw other lights, and the Quest 3 has the same four sensors. A headset
-// without OV7251s scans every tracking camera.
+// the Quest Pro's front pair (OG01A) shows a station only as a faint dot, and the Quest 3 has the same four sensors.
+// scan 2 for a 1280x1024 front camera when a PC asked for them (hs_front): lhsight searches those with front.c. A
+// headset without OV7251s scans every tracking camera.
 static const char *skip_ws(const char *p, const char *e) {
   while (p < e && (*p == ' ' || *p == '\n' || *p == '\r' || *p == '\t' || *p == ',')) p++;
   return p;
@@ -138,8 +139,10 @@ static int camera_list(const char *js, size_t len, char *out, size_t cap) {
     p = oe;
   }
   size_t o = 0;
-  for (int i = 0; i < n && o + 32 < cap; i++)
-    o += snprintf(out + o, cap - o, "%s%d:%d:%d:%d", i ? "," : "", c[i].id, c[i].w, c[i].h, nside ? c[i].side : 1);
+  for (int i = 0; i < n && o + 32 < cap; i++) {
+    int scan = !nside ? 1 : c[i].side ? 1 : hs_front && c[i].w == 1280 && c[i].h == 1024 ? 2 : 0;
+    o += snprintf(out + o, cap - o, "%s%d:%d:%d:%d", i ? "," : "", c[i].id, c[i].w, c[i].h, scan);
+  }
   return n;
 }
 

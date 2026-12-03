@@ -20,6 +20,7 @@ extern int snprintf(char *, unsigned long, const char *, ...);
 #define HIST 32                                // frame times kept per camera
 struct st {
   u8 *slot[MAXS]; int sw[MAXS], sh[MAXS], cam[MAXS], pend[MAXS]; u32 shash[MAXS]; int nslots;
+  int kind[MAXS];                              // 1: searched here (side cameras), 2: a front camera (front.c, from JS)
   u32 k[MAXC]; int m1[MAXC], m2[MAXC];         // per camera: frame counter, previous two means
   int nostrict[MAXC], nalt[MAXC];              // frames since the last strict short one, alternating ones since
   int thr;                                     // the dim pass's floor
@@ -33,6 +34,8 @@ struct st {
   int cyes[MAXC], cno[MAXC];                   // clearly darker frames the cycle took for short ones, and didn't
   int ph[MAXC], phn[MAXC];                     // the short frame's k % 3, and its net votes (frame())
   int em[MAXC][3], nem[MAXC];                  // running mean (* 10) per k % 3, and the frames in it (frame())
+  // a front camera's latest short frame, waiting for lhsight.js's compiled scan: its slot, count, found time, mean
+  int fjslot[MAXC], fjmean[MAXC], fjwait[MAXC]; u32 fjk[MAXC]; u64 fjt[MAXC];
 };
 // the place: trusted from PH_LOCK net votes, held to PH_MAX, PH_MISS off per vote elsewhere; lost after a PH_GAP (ns)
 #define PH_LOCK 10
@@ -49,9 +52,22 @@ void set_bufs(u8 *scratch, u16 *cells, int *lab, char *out, int thr) {
   S.scratch = scratch; S.cells = cells; S.lab = lab; S.out = out; S.head = S.tail = 0; S.thr = thr;
 }
 void reset_slots(void) { S.nslots = 0; }
-void add_slot(u8 *p, int w, int h, int cam) {
-  int i = S.nslots++; S.slot[i] = p; S.sw[i] = w; S.sh[i] = h; S.cam[i] = cam; S.pend[i] = 0;
+void add_slot(u8 *p, int w, int h, int cam, int kind) {
+  int i = S.nslots++; S.slot[i] = p; S.sw[i] = w; S.sh[i] = h; S.cam[i] = cam; S.pend[i] = 0; S.kind[i] = kind;
 }
+int st_size(void) { return (int)sizeof(struct st); }  // JS checks it against the 16 KB it allocates
+// a front camera's short frame for the compiled scan, oldest camera id first: o[] = slot, camera, count, mean, found
+// time (us); 0 when none waits
+int take_front(long long *o) {
+  for (int c = 0; c < MAXC; c++) {
+    if (!S.fjwait[c]) continue;
+    S.fjwait[c] = 0;
+    o[0] = S.fjslot[c]; o[1] = c; o[2] = S.fjk[c]; o[3] = S.fjmean[c]; o[4] = (long long)(S.fjt[c] / 1000);
+    return 1;
+  }
+  return 0;
+}
+u32 slot_hash(int i) { return S.shash[i]; }  // changes when the slot holds a new frame
 u32 n_drop(void) { return S.ndrop; }
 u64 scan_ns(void) { return S.scan_ns; }
 u32 n_scan(void) { return S.nscan; }
@@ -247,6 +263,10 @@ static void frame(int i, u64 t) {
   int place = oddp >= 0 ? p == oddp : S.phn[c] >= PH_LOCK ? p == S.ph[c] : -1;
   int is_short = strict || (place >= 0 ? place : cyc >= 0 ? cyc : alt && S.nostrict[c] >= 60 && S.nalt[c] * 4 >= S.nostrict[c]);
   char line[2400]; int L;
+  if (S.kind[i] == 2 && is_short) {  // a front camera's short frame: searched by front.c (lhsight.js), a slice at a time
+    S.fjslot[c] = i; S.fjk[c] = k; S.fjt[c] = t; S.fjmean[c] = mean; S.fjwait[c] = 1;
+    return;
+  }
   if (!is_short) {
     L = snprintf(line, sizeof line, "F %d %u %llu %d -1\n", c, k, t / 1000, mean);
     put(line, L);

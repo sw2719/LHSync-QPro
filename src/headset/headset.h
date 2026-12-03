@@ -10,6 +10,9 @@
 
 // what stray output of the camera reader is labelled with on the PC ("E <name>: ...")
 extern const char *const hs_capture_name;
+// a connected PC asked for the front cameras ("O front 1"): set by the core before it (re)starts the camera reader; a
+// headset that can't search them leaves it unread (the PC then hears nothing about them, and goes without)
+extern int hs_front;
 
 void hs_log(const char *line);  // one line to the headset's log
 // after the ports are bound (this is the only lhsyncd running): argv as lhsyncd got it
