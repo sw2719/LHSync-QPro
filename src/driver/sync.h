@@ -551,7 +551,8 @@ class Sync {
   };
   Status GetStatus(double now);
   // the cameras' bright spots so far, and what became of them
-  struct Spots { long frames = 0, seen = 0, used = 0, still = 0, fast = 0, big = 0, other = 0, dim = 0, unsettled = 0; };
+  struct Spots { long frames = 0, seen = 0, used = 0, still = 0, fast = 0, big = 0, other = 0, dim = 0, unsettled = 0;
+                 long front_frames = 0, front_seen = 0; };  // front cameras' frames and spots (G lines)
   Spots spots() { std::lock_guard<std::mutex> g(net_); return spots_; }
   static std::string Describe(const Spots &from, const Spots &to);
   void StationsForDump(std::vector<std::string> &keys, std::vector<V3> &S) const {  // tools
@@ -574,6 +575,7 @@ class Sync {
   FrameGrid grid_;
   bool grid_quest_ = true;             // a Quest's frame grid (otherwise learned)
   std::map<int, double> grid_logged_;  // frame periods as last logged, per camera
+  bool front_said_ = false;             // front-camera spots logged as coming in, this connection
   PoseHist poses_;
   StationsFile sfile_;
   Frame frame_;

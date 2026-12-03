@@ -518,6 +518,10 @@ class Provider : public vr::IServerTrackedDeviceProvider {
     g_rel->SetEnabled(steady_);
     bool rec = s->GetBool(kSection, "record", &e);
     SetRecording(e == vr::VRSettingsError_None && rec);
+    bool front = s->GetBool(kSection, "frontCameras", &e);  // experimental, off unless set
+    front = e == vr::VRSettingsError_None && front;
+    link_->SetFront(front);
+    if (front) Log("frontCameras: asking the headset for its front cameras' spots");
   }
 
   void SetRecording(bool on) {

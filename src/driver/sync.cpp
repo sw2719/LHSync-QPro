@@ -3103,6 +3103,7 @@ void Sync::HeadsetReset() {
   grid_ = FrameGrid(grid_quest_);
   grid_logged_.clear();
   waiting_.clear();
+  front_said_ = false;
 }
 
 void Sync::SetStreamer(const std::string &system) {
@@ -3340,8 +3341,24 @@ void Sync::Rec(double t, const char *fmt, ...) {
 
 FILE *g_ray_dump = nullptr;
 
-// one lhsight line: "F cam k t_us mean nblobs [x y npx peak]..." (x, y in pixels * 10)
+// one lhsight line: "F cam k t_us mean nblobs [x y npx peak]..." (x, y in pixels * 10), or a front camera's short
+// frame "G cam k t_us mean nspots [x y npx peak contrast]..." (sent only when the driver asked for them)
 void Sync::OnLine(double pc, const char *line) {
+  if (line[0] == 'G' && line[1] == ' ') {  // recorded and counted; not sightings yet
+    Rec(pc, "%s", line);
+    int cam, nb, mean;
+    unsigned k;
+    long long tus;
+    if (sscanf(line, "G %d %u %lld %d %d", &cam, &k, &tus, &mean, &nb) < 5 || nb < 0) return;
+    std::lock_guard<std::mutex> g(net_);
+    if (!front_said_) {
+      log_(Fmt("front cameras: spots coming in (camera %d first), recorded but not used for tracking", cam));
+      front_said_ = true;
+    }
+    spots_.front_frames++;
+    spots_.front_seen += nb;
+    return;
+  }
   if (line[0] != 'F' || line[1] != ' ') return;
   Rec(pc, "%s", line);
   int cam, nb;

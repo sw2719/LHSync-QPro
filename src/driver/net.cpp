@@ -382,6 +382,10 @@ bool HeadsetLink::Session(const Found &f) {
   connected_at_ = start;
   state_ = kConnected;
   log_((f.model.empty() ? std::string("headset") : f.model) + " at " + f.ip + ": connected");
+  // front cameras: asked for once a connection; a module that knows the request answers "I front ..." or "W front ...",
+  // an older one ignores the line (lhsyncd only reads pings)
+  bool front_asked = front_, front_answered = false;
+  if (front_asked && !SendAll(s, "O front 1\n")) front_asked = false;
   bool ok = true, wrong = false, framed = false, quiet_checked = false, remembered = false;
   double quiet_after;
   {
@@ -406,6 +410,10 @@ bool HeadsetLink::Session(const Found &f) {
                " s, SteamVR's headset may be another: trying it");
         break;
       }
+    }
+    if (front_asked && !front_answered && framed && now - start > 10) {
+      log_("headset: no answer about its front cameras: its module doesn't scan them");
+      front_answered = true;
     }
     if (now >= next_ping) {  // clock round trips: 4 Hz
       next_ping = now + 0.25;
@@ -460,6 +468,9 @@ bool HeadsetLink::Session(const Found &f) {
             if (remembered) Remember({f.ip, HeadsetId(serial_), model_, streamer_});
           }
           if (have_calib) sync_->OnLine(rx, line.c_str());
+          break;
+        case 'G':  // front-camera spots: lhsyncd sends them to every client while any one asked; taken only if this did
+          if (have_calib && front_asked) sync_->OnLine(rx, line.c_str());
           break;
         case 'Q': {
           unsigned sq;
@@ -523,6 +534,7 @@ bool HeadsetLink::Session(const Found &f) {
         case 'I':
         case 'W':
         case 'E':
+          if (line.compare(2, 6, "front ") == 0) front_answered = true;
           rec_(rx, line);
           log_("headset: " + line.substr(2));
           break;

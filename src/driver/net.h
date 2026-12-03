@@ -30,6 +30,7 @@ class HeadsetLink {
   void SetHosts(const std::vector<std::string> &h);   // manual addresses (settings): asked and tried over TCP too
   void SetPreferred(const std::string &serial);       // pick this headset when several answer
   void SetFamily(const std::string &family);          // SteamVR's HMD (QuestFamily): skip other kinds of headset
+  void SetFront(bool on) { front_ = on; }             // ask the headset for its front cameras' spots (G lines)
   void SetStreamer(const std::string &driver);        // SteamVR's streamer: with several headsets, the one last used
                                                       // with it comes first when the kind can't tell
   void SetMemory(const std::string &path);            // the headsets' addresses, kept there: tried over TCP when
@@ -48,7 +49,7 @@ class HeadsetLink {
   LogFn log_;
   RecFn rec_;
   std::thread th_;
-  std::atomic<bool> run_{false}, wanted_{false};
+  std::atomic<bool> run_{false}, wanted_{false}, front_{false};
   std::atomic<State> state_{kIdle};
   std::atomic<double> last_frame_{0}, connected_at_{0};
   mutable std::mutex m_;
