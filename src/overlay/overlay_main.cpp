@@ -229,7 +229,8 @@ struct BoolSetting {
 
 struct Settings {
   bool loaded = false;
-  BoolSetting b[4] = {
+  static const int N = 5;
+  BoolSetting b[N] = {
       {"record", false, L"Record every session",
        L"Save each session to the recordings folder. (about 1.2 MB a minute)", false, false},
       {"steadyStations", true, L"Steady base stations",
@@ -238,6 +239,8 @@ struct Settings {
        L"Level the room using trackers' and controllers' accelerometers. Only used with two base stations.", true, true},
       {"anyHmd", false, L"Any headset",
        L"Run with unsupported headset (Supported: Quest Pro, Quest 3/3S, Steam Frame)", false, false},
+      {"frontCameras", false, L"Front cameras",
+       L"Quest Pro: also look for base stations with the front cameras, which see the ones ahead of you.", false, false},
   };
   std::string host, host_start;
 
@@ -263,7 +266,7 @@ struct Settings {
   // a value equal to the default leaves the key out, as the file had it before
   void Toggle(int i) {
     auto *s = vr::VRSettings();
-    if (!s || i < 0 || i >= 4) return;
+    if (!s || i < 0 || i >= N) return;
     vr::EVRSettingsError e;
     bool v = !b[i].val;
     if (v == b[i].def) s->RemoveKeyInSection(kSection, b[i].key, &e);
@@ -583,11 +586,11 @@ struct Ui {
 
     p.Text(X0 + 4, y, L"ADVANCED", label, col::faint);
     y += 26;
-    for (int i = 1; i < 4; i++, y += 78 + 8) boolrow(i, y);
+    for (int i = 1; i < Settings::N; i++, y += 78 + 8) boolrow(i, y);
 
-    if (g_set.Changed()) {
-      p.Dot(X0 + 8, H - 40 - 12, 6, col::amber);
-      p.Text(X0 + 24, H - 40 - 24, L"Changed settings apply the next time SteamVR starts.", small, col::amber);
+    if (g_set.Changed()) {  // in the title row: the rows fill the page
+      int tw = p.Text(XR, 42, L"Changed settings apply the next time SteamVR starts.", small, col::amber, 2);
+      p.Dot(XR - tw - 16, 42 + 12, 6, col::amber);
     }
   }
 };
