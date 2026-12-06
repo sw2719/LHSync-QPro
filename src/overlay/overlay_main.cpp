@@ -154,7 +154,8 @@ static std::wstring Dur(double s) {
 struct LogFile {
   std::wstring path;
   bool all = false;  // the whole file, else this session: from the last "driver starting"
-  int scroll = 0;    // lines up from the newest; 0 follows new lines
+  int scroll = 0;    // lines up from the newest
+  bool follow = true;  // auto-scroll: new lines come into view; off, the view stays on the lines it shows
   std::vector<std::string> lines;
   ULONGLONG size = ~0ull;
   FILETIME mt{};
@@ -289,7 +290,7 @@ struct Settings {
 
 // ---------------------------------------------------------------- page
 enum View { kStatus, kLog, kSettings };
-enum Act { kCmd, kNav, kToggle, kEditHost, kSaveHost, kCancelHost, kScroll, kLogScope, kLogLatest, kOpenLog };
+enum Act { kCmd, kNav, kToggle, kEditHost, kSaveHost, kCancelHost, kLogScope, kLogFollow };
 
 struct Button { int x, y, w, h, act, arg; };
 
@@ -299,10 +300,15 @@ struct Page {
   int view = kStatus;
   bool editing = false;  // the headset address, typed in the desktop window
   std::wstring edit;
-  int log_rows = 1;      // the log page's lines on screen (Older/Newer page by it)
+  int log_top = 0, log_bottom = 0, log_lh = 1;  // the log's card (page y) and line height: dragging there scrolls it
+  int log_n = 0, log_rows = 1;                   // its lines, and those on screen
+  int bar_ty = 0, bar_th = 0, bar_y = 0, bar_h = 0;  // its scrollbar's track and thumb (page y); bar_h 0: none
 };
 
 static LogFile g_log;
+// dragging the log (a controller's pointer in the dashboard, or the mouse): bar, its scrollbar's thumb (grab: where on
+// the thumb it was taken); else its lines
+static struct { bool on = false, bar = false; float y0 = 0, grab = 0; int s0 = 0; } g_drag;
 static Settings g_set;
 static bool g_vr_up = false;  // the dashboard page is up: SteamVR's settings and keyboard are there
 
@@ -471,9 +477,8 @@ struct Ui {
 
   void LogPage() {
     Heading(L"Log");
-    Btn(XR - 120, 36, 120, 42, kOpenLog, 0, L"Open file");
-    Btn(XR - 120 - 16 - 130, 36, 130, 42, kLogScope, 1, L"Whole file", g_log.all);
-    Btn(XR - 120 - 16 - 130 - 8 - 150, 36, 150, 42, kLogScope, 0, L"This session", !g_log.all);
+    Btn(XR - 130, 36, 130, 42, kLogScope, 1, L"Whole file", g_log.all);
+    Btn(XR - 130 - 8 - 150, 36, 150, 42, kLogScope, 0, L"This session", !g_log.all);
 
     int top = 100, ch = H - 40 - 46 - 20 - top, pad = 22, lh = 22;
     p.Rect(X0, top, CW, ch, col::card, 14);
@@ -504,7 +509,12 @@ struct Ui {
       }
     }
     int rows = std::max(1, (ch - 2 * pad + 4) / lh), n = (int)v.size();
+    pg.log_top = top;
+    pg.log_bottom = top + ch;
+    pg.log_lh = lh;
+    pg.log_n = n;
     pg.log_rows = rows;
+    pg.bar_h = 0;
     g_log.scroll = std::max(0, std::min(g_log.scroll, n - rows));
     int first = std::max(0, n - rows - g_log.scroll);
     if (!n) p.Text(X0 + pad, top + pad, L"No log yet", mono, col::dim);
@@ -518,14 +528,13 @@ struct Ui {
       int tx = XR - 16, ty = top + 14, th = ch - 28;
       int bh = std::max(30, th * rows / n), byy = ty + (th - bh) * first / std::max(1, n - rows);
       p.Rect(tx, ty, 6, th, col::card2, 3);
-      p.Rect(tx, byy, 6, bh, col::faint, 3);
+      p.Rect(tx, byy, 6, bh, g_drag.on && g_drag.bar ? col::dim : col::faint, 3);
+      pg.bar_ty = ty, pg.bar_th = th, pg.bar_y = byy, pg.bar_h = bh;
     }
 
     int by = H - 40 - 46;
-    Btn(X0, by, 130, 46, kScroll, std::max(1, rows - 2), L"Older");
-    Btn(X0 + 146, by, 130, 46, kScroll, -std::max(1, rows - 2), L"Newer");
-    Btn(X0 + 292, by, 130, 46, kLogLatest, 0, L"Latest", g_log.scroll > 0);
-    if (n) p.Text(XR, by + 13, F(L"lines %d–%d of %d", first + 1, std::min(n, first + rows), n), small, col::faint, 2);
+    Btn(X0, by, 170, 46, kLogFollow, 0, L"Auto-scroll", g_log.follow);
+    if (n) p.Text(XR, by + 13, F(L"line %d–%d of %d", first + 1, std::min(n, first + rows), n), small, col::faint, 2);
   }
 
   void Toggle(int x, int y, bool on) {
@@ -789,7 +798,54 @@ static int HitAt(float mx, float my) {
 
 static void Scroll(int lines) {
   g_log.scroll = std::max(0, g_log.scroll + lines);  // the page clamps the top
+  g_log.follow = g_log.scroll == 0;  // scrolled to the newest: auto-scroll again
   g_ui = true;
+}
+
+// dragging the log's lines (a controller's pointer in the dashboard, or the mouse): they follow the pointer, a line per
+// line height; a drag down shows older lines
+
+static void SetScroll(int s) {
+  s = std::max(0, s);
+  if (s == g_log.scroll) return;
+  g_log.scroll = s;
+  g_log.follow = s == 0;
+  g_ui = true;
+}
+
+static void DragMove(float my);
+
+static void DragEnd() {
+  if (g_drag.on && g_drag.bar) g_ui = true;  // the thumb no longer held
+  g_drag.on = false;
+}
+
+static void DragStart(float mx, float my) {
+  const Page &pg = *g_pg;
+  g_drag.on = pg.view == kLog && mx >= X0 && mx < XR && my >= pg.log_top && my < pg.log_bottom;
+  // the scrollbar: a strip wide enough for a controller's pointer; off the thumb, the thumb jumps there (centered)
+  g_drag.bar = g_drag.on && pg.bar_h > 0 && mx >= XR - 44;
+  g_drag.y0 = my;
+  g_drag.s0 = g_log.scroll;
+  if (g_drag.bar) {
+    bool on_thumb = my >= pg.bar_y && my < pg.bar_y + pg.bar_h;
+    g_drag.grab = on_thumb ? my - pg.bar_y : pg.bar_h / 2.0f;
+    if (!on_thumb) DragMove(my);
+    g_ui = true;  // the thumb shows it's held
+  }
+}
+
+static void DragMove(float my) {
+  if (!g_drag.on) return;
+  const Page &pg = *g_pg;
+  if (g_drag.bar) {  // the thumb's top follows the pointer; its place on the track picks the first line
+    int span = pg.bar_th - pg.bar_h, extra = pg.log_n - pg.log_rows;
+    if (span <= 0 || extra <= 0) return;
+    float f = std::max(0.0f, std::min(1.0f, (my - g_drag.grab - pg.bar_ty) / span));
+    SetScroll(extra - (int)std::lround(f * extra));
+    return;
+  }
+  SetScroll(g_drag.s0 + (int)std::lround((my - g_drag.y0) / std::max(1, pg.log_lh)));
 }
 
 // a click on button i, from the desktop window or the dashboard (vr: the keyboard is SteamVR's)
@@ -802,7 +858,7 @@ static void Activate(int i, bool vr) {
     case kNav:
       pg.view = b.arg;
       pg.editing = false;
-      if (pg.view == kLog) { g_log.scroll = 0; g_log.Refresh(); }
+      if (pg.view == kLog) { g_log.scroll = 0; g_log.follow = true; g_log.Refresh(); }
       break;
     case kToggle: g_set.Toggle(b.arg); break;
     case kEditHost:
@@ -818,19 +874,27 @@ static void Activate(int i, bool vr) {
       break;
     case kSaveHost: g_set.SetHost(Narrow(pg.edit)); pg.editing = false; break;
     case kCancelHost: pg.editing = false; break;
-    case kScroll: Scroll(b.arg); break;
-    case kLogScope: g_log.all = b.arg != 0; g_log.scroll = 0; g_log.Refresh(); break;
-    case kLogLatest: g_log.scroll = 0; break;
-    case kOpenLog: ShellExecuteW(nullptr, L"open", g_log.path.c_str(), nullptr, nullptr, SW_SHOWNORMAL); break;
+    case kLogScope: g_log.all = b.arg != 0; g_log.scroll = 0; g_log.follow = true; g_log.Refresh(); break;
+    case kLogFollow:
+      g_log.follow = !g_log.follow;
+      if (g_log.follow) g_log.scroll = 0;
+      break;
   }
   g_ui = true;
 }
 
-static int WinHit(HWND h, LPARAM l) {
+static bool WinPos(HWND h, LPARAM l, float &mx, float &my) {  // the window's pixels -> page units
   RECT r;
   GetClientRect(h, &r);
-  if (r.right <= 0 || r.bottom <= 0) return -1;
-  return HitAt((float)(short)LOWORD(l) * W / r.right, (float)(short)HIWORD(l) * H / r.bottom);
+  if (r.right <= 0 || r.bottom <= 0) return false;
+  mx = (float)(short)LOWORD(l) * W / r.right;
+  my = (float)(short)HIWORD(l) * H / r.bottom;
+  return true;
+}
+
+static int WinHit(HWND h, LPARAM l) {
+  float mx, my;
+  return WinPos(h, l, mx, my) ? HitAt(mx, my) : -1;
 }
 
 static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -872,6 +936,8 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
       TrackMouseEvent(&t);
       int hit = WinHit(h, l);
       if (hit != g_pg->hover) { g_pg->hover = hit; g_ui = true; }
+      float mx, my;
+      if (g_drag.on && WinPos(h, l, mx, my)) DragMove(my);
       SetCursor(LoadCursor(nullptr, hit >= 0 ? IDC_HAND : IDC_ARROW));
       return 0;
     }
@@ -902,9 +968,16 @@ static LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
         g_ui = true;
       }
       return 0;
-    case WM_LBUTTONDOWN: g_down = WinHit(h, l); SetCapture(h); return 0;
+    case WM_LBUTTONDOWN: {
+      g_down = WinHit(h, l);
+      float mx, my;
+      if (WinPos(h, l, mx, my)) DragStart(mx, my);
+      SetCapture(h);
+      return 0;
+    }
     case WM_LBUTTONUP: {
       ReleaseCapture();
+      DragEnd();
       int hit = WinHit(h, l);
       if (hit >= 0 && hit == g_down) Activate(hit, false);
       g_down = -1;
@@ -1131,10 +1204,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
           case vr::VREvent_MouseMove: {
             int h = HitAt(mx, my);
             if (h != pg.hover) { pg.hover = h; g_ui = true; }
+            DragMove(my);
             break;
           }
-          case vr::VREvent_MouseButtonDown: down = HitAt(mx, my); break;
+          case vr::VREvent_MouseButtonDown:
+            down = HitAt(mx, my);
+            DragStart(mx, my);
+            break;
+          case vr::VREvent_FocusLeave: DragEnd(); break;  // the pointer left the page: no button up comes
           case vr::VREvent_MouseButtonUp: {
+            DragEnd();
             int h = HitAt(mx, my);
             if (h >= 0 && h == down) Activate(h, true);
             down = -1;
@@ -1153,7 +1232,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
       last_log = now;
       int grew = g_log.Refresh();
       if (grew) {
-        if (g_log.scroll > 0) g_log.scroll += grew;
+        if (!g_log.follow) {
+          g_log.scroll += grew;
+          if (g_drag.on) g_drag.s0 += grew;  // a drag keeps the lines it holds
+        }
         g_dirty = true;
       }
     }
