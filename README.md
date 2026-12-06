@@ -4,8 +4,7 @@ This project is a fork of [QuestLHSync](https://github.com/CreoleVR/QuestLHSync)
 
 LHSync QPro is developed and tested on the **Meta Quest Pro**.
 While it still does work on Quest 3/3S, Steam Frame and Galaxy XR, they're supported on a best-effort basis.
-Nothing is tuned or tested on them, and fixes specific to them only come from upstream
-[QuestLHSync](https://github.com/CreoleVR/QuestLHSync).
+Also, you will have to download modules for other headsets in upstream repository.
 
 # Overview
 
@@ -47,7 +46,7 @@ Each device has its own file in
 [Releases](https://github.com/sw2719/LHSync-QPro/releases).
 
 1. **Headset:**
-   - **Quest:** install `LHSync-quest-module-<version>.zip` in the Magisk
+   - **Quest Pro:** install `LHSync-quest-module-<version>.zip` in the Magisk
      app (**Modules > Install from storage**) and reboot. Or over adb:
 
      ```
@@ -55,18 +54,10 @@ Each device has its own file in
      adb shell su -c "magisk --install-module /sdcard/Download/LHSync-quest-module-<version>.zip"
      adb reboot
      ```
+       - Using this module instead of the upstream's is required for front cameras support.
+   - While this module would probably work on Quest 3 or 3S, it hasn't been tested on them.
 
-   - **Steam Frame:** in Desktop Mode, open `LHSync-frame-installer.flatpak`
-     in Discover, then start **LHSync QPro Installer** and click **Install**. Or
-     copy `LHSync-frame-module-<version>.tar.gz` to the Frame and, in a
-     terminal on it or over ssh:
-
-     ```
-     tar xzf LHSync-frame-module-<version>.tar.gz
-     LHSync-frame/install.sh
-     ```
-
-     Either way, SteamVR on the headset restarts once to load its driver.
+   - For any other headset, refer to the upstream's instructions.
 
 2. **PC:** run `LHSync-steamvr-installer.exe`. It downloads the latest
    release, installs the driver to `%LOCALAPPDATA%\QuestLHSync\questlhsync`,
@@ -132,6 +123,7 @@ Settings for LHSync QPro's SteamVR driver is located in `steamvr.vrsettings` und
 | `record` | `false` | Record every session (same as the button every time) |
 | `gravity` | `true` | `false` turns off levelling by the lighthouse devices' accelerometers |
 | `steadyStations` | `true` | `false` lets SteamVR move base stations by each new measurement instead of their average |
+| `frontCameras` | `false` | Look for base stations with the front cameras (Experimental, Quest Pro with LHSync QPro's module only)|
 
 With a wired headset (SteamVR's headset is a lighthouse one, or tracked by a driver that isn't a streamer's: Index, Vive, Windows Mixed Reality, ...), LHSync switches itself off: no corrections, no levelling, no base station averaging, and the dashboard closes. `anyHmd` keeps it on for a headset it wouldn't otherwise accept (never a lighthouse one).
 
