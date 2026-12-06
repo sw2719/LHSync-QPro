@@ -240,8 +240,8 @@ struct Settings {
        L"Level the room using trackers' and controllers' accelerometers. Only used with two base stations.", true, true},
       {"anyHmd", false, L"Any headset",
        L"Run with unsupported headset (Supported: Quest Pro, Quest 3/3S, Steam Frame)", false, false},
-      {"frontCameras", false, L"Front cameras",
-       L"Quest Pro: also look for base stations with the front cameras, which see the ones ahead of you.", false, false},
+      {"frontCameras", false, L"Use front cameras",
+       L"Use front cameras to look for base stations (Quest Pro only, experimental)", false, false},
   };
   std::string host, host_start;
 
