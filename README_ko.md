@@ -116,7 +116,7 @@ LHSync QPro는 로컬 네트워크에서 UDP 47281(검색)과 TCP 47280(연결)�
 
 ## 제거
 
-Windows: 설치된 앱에서 `LHSync QPro`를 제거합니다. Linux: **모듈** 탭에서 SteamVR 드라이버를 제거하고
+Windows: 설치된 앱에서 `LHSync-QPro`를 제거합니다. Linux: **모듈** 탭에서 SteamVR 드라이버를 제거하고
 **WiVRn과 Monado로 실행**을 끈 다음, AppImage를 삭제합니다. Quest: Magisk에서 `lhsync` 모듈을 제거합니다.
 Steam Frame: `sh ~/.local/share/lhsync/uninstall.sh`를 실행합니다.
 

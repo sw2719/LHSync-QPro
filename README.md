@@ -116,7 +116,7 @@ telemetry.
 
 ## Uninstall
 
-Windows: uninstall `LHSync QPro` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
+Windows: uninstall `LHSync-QPro` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
 off **Run with WiVRn and Monado**, then delete the AppImage. On a Quest, remove the module `lhsync` in Magisk. On a
 Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
 
