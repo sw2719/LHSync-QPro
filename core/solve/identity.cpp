@@ -112,7 +112,8 @@ static std::vector<int> Assign(const std::vector<std::vector<double>> &w) {
   return c;
 }
 
-bool Solver::RotorContext(const std::vector<std::string> &keys, RotorCtx &c) {
+bool Solver::RotorContext(const std::vector<std::string> &keys, RotorCtx &c, double t0) {
+  t0 = std::max(t0, since_);
   c.P = frame_p_;
   if (!(c.P > 0) || keys.size() < 2) return false;
   std::vector<double> tau(keys.size(), 0.0);
@@ -129,12 +130,12 @@ bool Solver::RotorContext(const std::vector<std::string> &keys, RotorCtx &c) {
   for (size_t k = 0; k < keys.size(); k++)
     if (tau[k] && std::count(tau.begin(), tau.end(), tau[k]) == 1) { c.u.push_back(k); c.tu.push_back(tau[k]); }
   if (c.u.size() < 2) return false;
-  c.r = Bright(GetRays(since_));
+  c.r = Bright(GetRays(t0));
   c.fr.clear();
   {
     std::lock_guard<std::mutex> g(m_);
     for (auto &f : frames_)
-      if (f.t >= since_) c.fr.push_back(f);
+      if (f.t >= t0) c.fr.push_back(f);
   }
   return true;
 }
@@ -180,6 +181,58 @@ bool Solver::RotorNaming(const RotorCtx &c, const X4 &x, size_t nkeys, const std
   return true;
 }
 
+// The alignment with every station at the place whose sightings follow its rotor (cur names them under the current one),
+// fitted to the rays. False if fewer than two places name a station.
+bool Solver::PutRight(const RotorCtx &ctx, const RotorId &cur, double now, size_t nkeys, const std::vector<V3> &S,
+                      const std::vector<V3> &Z, X4 &xs) {
+  const std::vector<size_t> &u = ctx.u;
+  const Rays &r = ctx.r;
+  size_t N = cur.at.size();
+  // The places whose sightings name a rotor by kNamed over the others. Fewer than two such: every scored place as named.
+  std::vector<char> clear(N, 0);
+  for (size_t n = 0; n < N; n++) {
+    double other = 0;
+    for (size_t i = 0; i < u.size(); i++)
+      if ((int)i != cur.is[n]) other = std::max(other, cur.sc[n][i]);
+    clear[n] = cur.sc[n][cur.is[n]] - other >= kNamed;
+  }
+  if (std::count(clear.begin(), clear.end(), 1) < 2) clear.assign(N, 1);
+  std::vector<std::pair<size_t, size_t>> pr;  // (station, the station whose place it is at), by station
+  std::vector<int> named(nkeys, -1);  // by place: the station there
+  for (size_t n = 0; n < N; n++)
+    if (clear[n]) {
+      pr.push_back({u[cur.is[n]], u[cur.at[n]]});
+      named[u[cur.at[n]]] = (int)u[cur.is[n]];
+    }
+  std::sort(pr.begin(), pr.end());
+  if (pr.size() < 2) return false;
+  std::vector<V3> Ss, Qs;
+  for (auto &e : pr) {
+    Ss.push_back(S[e.first]);
+    Qs.push_back(cur.Pq[e.second]);
+  }
+  // Start: the places; then the sightings that named the rotors, each on the station it named; then all sightings.
+  xs = YawFit(Ss, Qs);
+  std::vector<int> whose(r.size(), -1);
+  for (size_t n = 0; n < r.size(); n++) {
+    int k;
+    double a;
+    Nearest(cur.Pq, cur.Zq, r.O[n], r.D[n], k, a);
+    if (a < 1.0) whose[n] = named[k];
+  }
+  for (int i = 0; i < 4; i++) {  // four rounds
+    FitR f = Fit(xs, S, Z, r, now, 0, nullptr, nullptr, 180, nullptr, &whose);
+    if (!f.ok) break;
+    xs = f.x;
+  }
+  for (double gate : {1.5, 0.6}) {
+    FitR f = Fit(xs, S, Z, r, now, gate, nullptr);
+    if (!f.ok) break;
+    xs = f.x;
+  }
+  return true;
+}
+
 // The sightings at each station's place are scored against every station's rotor period; each station gets the place
 // whose sightings follow its rotor best.
 void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, const std::vector<V3> &S,
@@ -187,7 +240,6 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
   RotorCtx ctx;
   if (!RotorContext(keys, ctx)) return;
   const std::vector<size_t> &u = ctx.u;
-  const Rays &r = ctx.r;
   using Id = RotorId;
   auto identify = [&](const X4 &x, Id &o) { return RotorNaming(ctx, x, keys.size(), S, Z, o); };
   Id cur;
@@ -204,23 +256,6 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
   if (!moved.empty() && cur.gain > kSwapGain) {
     id_ok_ = false;
     id_bad_ = true;
-    // The places whose sightings name a rotor by kNamed over the others. Fewer than two such: every scored place as named.
-    std::vector<char> clear(N, 0);
-    for (size_t n = 0; n < N; n++) {
-      double other = 0;
-      for (size_t i = 0; i < u.size(); i++)
-        if ((int)i != cur.is[n]) other = std::max(other, cur.sc[n][i]);
-      clear[n] = cur.sc[n][cur.is[n]] - other >= kNamed;
-    }
-    if (std::count(clear.begin(), clear.end(), 1) < 2) clear.assign(N, 1);
-    std::vector<std::pair<size_t, size_t>> pr;  // (station, the station whose place it is at), by station
-    std::vector<int> named(keys.size(), -1);  // by place: the station there
-    for (size_t n = 0; n < N; n++)
-      if (clear[n]) {
-        pr.push_back({u[cur.is[n]], u[cur.at[n]]});
-        named[u[cur.at[n]]] = (int)u[cur.is[n]];
-      }
-    std::sort(pr.begin(), pr.end());
     std::string who, at;  // the stations involved; "<station>@<place>" pairs
     std::vector<Field> ev;
     if (moved.size() == 2 && cur.is[moved[0]] == (int)cur.at[moved[1]] && cur.is[moved[1]] == (int)cur.at[moved[0]]) {
@@ -237,33 +272,10 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
       g.push_back(FStr("outcome", outcome));
       return g;
     };
-    if (pr.size() < 2) {
+    X4 xs;
+    if (!PutRight(ctx, cur, now, keys.size(), S, Z, xs)) {
       say("one " + who, "identity.mixed", told("one_station_placed"));
       return;
-    }
-    std::vector<V3> Ss, Qs;
-    for (auto &e : pr) {
-      Ss.push_back(S[e.first]);
-      Qs.push_back(cur.Pq[e.second]);
-    }
-    // Start: the places; then the sightings that named the rotors, each on the station it named; then all sightings.
-    X4 xs = YawFit(Ss, Qs);
-    std::vector<int> whose(r.size(), -1);
-    for (size_t n = 0; n < r.size(); n++) {
-      int k;
-      double a;
-      Nearest(cur.Pq, cur.Zq, r.O[n], r.D[n], k, a);
-      if (a < 1.0) whose[n] = named[k];
-    }
-    for (int i = 0; i < 4; i++) {  // four rounds
-      FitR f = Fit(xs, S, Z, r, now, 0, nullptr, nullptr, 180, nullptr, &whose);
-      if (!f.ok) break;
-      xs = f.x;
-    }
-    for (double gate : {1.5, 0.6}) {
-      FitR f = Fit(xs, S, Z, r, now, gate, nullptr);
-      if (!f.ok) break;
-      xs = f.x;
     }
     int sc = ThinnedScore(x_, now), sw = ThinnedScore(xs, now);
     // The devices worn or held decide before the rotors (the mirror check goes by them).

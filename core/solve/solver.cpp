@@ -443,6 +443,36 @@ StepStat Solver::Step(double /*now*/) {
       std::string lamp, lamp_c;
       bool on_lamp = OnLamp(xa, ra, lamp), cur_lamp = has_x_ && OnLamp(x_, ra, lamp_c);
       int cur = has_x_ && !cur_lamp ? ThinnedScore(x_, now) : 0;
+      // The rotors first (LHSync QPro). Three stations in a rough ring fit about as well turned by a third of a turn, two
+      // swapped: the support can't tell, their rotors can. Taken and put right after by CheckIdentity, such a fit stood
+      // 41 s (2026-12-12, 133 deg off): the rotor check weighs the support, which the new fit had gathered and the old
+      // one had lost. So with a fit held, a candidate whose stations follow each other's rotors is put right first: with
+      // its stations where their rotors say, it goes on as the candidate if it's another alignment than the current
+      // one (the stations moved, a second room); else it isn't taken. Its rotors are scored on its own window
+      // (ACQ_WIN): older sightings, from where the head was before, can name them wrong. Without a fit the mirror check
+      // compares the turned headings and asks the rotors.
+      bool mixed = false;
+      double mix_gain = 0;
+      if (has_x_) {
+        RotorCtx rc;
+        RotorId ri;
+        if (RotorContext(keys, rc, now - ACQ_WIN) && RotorNaming(rc, xa, keys.size(), S, Z, ri)) {
+          bool moved = false;
+          for (size_t n = 0; n < ri.at.size(); n++) moved = moved || ri.is[n] != (int)ri.at[n];
+          mixed = moved && ri.gain > kSwapGain;
+          mix_gain = ri.gain;
+          X4 xr;
+          RotorId rn;
+          if (mixed && PutRight(rc, ri, now, keys.size(), S, Z, xr) && Apart(xr, x_, S) > kMirrorSame &&
+              !(RotorNaming(rc, xr, keys.size(), S, Z, rn) && rn.gain > kSwapGain)) {
+            xa = xr;  // the candidate put right: from here on as any candidate
+            sa = ThinnedScore(xa, now);
+            tight = 0;
+            on_lamp = OnLamp(xa, ra, lamp);
+            mixed = false;
+          }
+        }
+      }
       st.has_acq = true; st.acq_sa = sa; st.acq_cur = cur; st.acq_tight = tight;
       // A candidate the mirror check chose needs half the support.
       int k = acq_dim_ ? 2 : 1;  // dim rays: twice the support
@@ -469,7 +499,7 @@ StepStat Solver::Step(double /*now*/) {
       // Locked: a candidate moving a station over kLockApart isn't taken, unless the safety net lets go (the locked
       // alignment blind for kNetFor s while this one wins).
       bool far_lock = locked_ && Apart(xa, x_, S) > kLockApart;
-      if (far_lock && wins && net_since_ >= 0 && now - net_since_ >= kNetFor) {
+      if (far_lock && wins && !mixed && net_since_ >= 0 && now - net_since_ >= kNetFor) {
         emit_("align.unlocked", {FStr("reason", "blind"), FNum("blind_s", now - net_since_, 0), FInt("in_view", net_view_),
                                  FInt("seen", net_in_), FNum("yaw_deg", xa[0] * kDeg, 1)});
         Unlock("blind");
@@ -483,6 +513,13 @@ StepStat Solver::Step(double /*now*/) {
                                             FInt("current_support", cur), FStr("reason", "locked"),
                                             FNum("apart_m", Apart(xa, x_, S), 2), FInt("in_view", net_view_),
                                             FInt("seen", net_in_)});
+        }
+      } else if (mixed) {  // put right, it's the current fit, or its rotors don't tell
+        if (now - kept_said_ > kRefusedSayEvery) {
+          kept_said_ = now;
+          emit_("align.candidate_refused", {FNum("yaw_deg", xa[0] * kDeg, 1), FInt("support", sa),
+                                            FInt("current_support", cur), FStr("reason", "mixed"),
+                                            FNum("gain", mix_gain, 2)});
         }
       } else if (holds) {
         if (now - kept_said_ > kRefusedSayEvery) {

@@ -237,7 +237,8 @@ class Solver {
     Rays r;
     std::vector<CamFrame> fr;
   };
-  bool RotorContext(const std::vector<std::string> &keys, RotorCtx &c);
+  // t0: the first time of the rays and frames taken (default since_).
+  bool RotorContext(const std::vector<std::string> &keys, RotorCtx &c, double t0 = -1e300);
   // Under alignment x: the stations' places, the ones (of u) seen enough to score, their scores for each rotor of u,
   // the station (of u) each one's sightings name, and the gain of that naming over the alignment's own in all.
   struct RotorId {
@@ -249,6 +250,10 @@ class Solver {
   };
   bool RotorNaming(const RotorCtx &c, const X4 &x, size_t nkeys, const std::vector<V3> &S, const std::vector<V3> &Z,
                    RotorId &o) const;
+  // The alignment with the stations where their rotors put them, cur being a naming under another one (LHSync QPro: also
+  // for an acquisition's candidate). False if fewer than two places name a station.
+  bool PutRight(const RotorCtx &ctx, const RotorId &cur, double now, size_t nkeys, const std::vector<V3> &S,
+                const std::vector<V3> &Z, X4 &xs);
   void CheckLayout(const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z);
 };
 
