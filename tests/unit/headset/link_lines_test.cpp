@@ -111,6 +111,7 @@ TEST_CASE("link lines: reader records") {
   CHECK(ll_is_record("I x\n", 4));
   CHECK(ll_is_record("W x\n", 4));
   CHECK(ll_is_record("E x\n", 4));
+  CHECK(ll_is_record("G 0 1 2 3 0\n", 12));
   CHECK_FALSE(ll_is_record("Q 1 2 3\n", 8));
   CHECK_FALSE(ll_is_record("Fx\n", 3));
   CHECK_FALSE(ll_is_record("F", 1));

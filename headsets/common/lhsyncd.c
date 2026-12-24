@@ -68,6 +68,7 @@ struct client {
   size_t ilen;
   double last_rx;
   struct rl_session relay; /* the connection's nonces and relay lines */
+  int front;               /* LHSync QPro: asked for the front cameras ("O front 1") */
 };
 static struct client cl[MAXC];
 static int ncl;
@@ -312,6 +313,10 @@ static char cbuf[1 << 16];
 static size_t clen;
 static double kill_at, restart_at;
 static int failures;
+/* LHSync QPro: the camera reader runs (or will start) with the front cameras, as some client asked; restarting: stopped
+ * on purpose for that, start again at once. */
+int hs_front;
+static int restarting;
 
 static void start_capture(void) {
   restart_at = mono() + RETRY_S; /* 0 once the reader runs */
@@ -401,7 +406,10 @@ static void reap(void) {
     }
     child = 0;
     kill_at = 0;
-    if (ncl) {
+    if (restarting) {
+      restarting = 0;
+      if (ncl) restart_at = mono();
+    } else if (ncl) {
       failures++;
       double wait = failures < 3 ? 2 : failures < 6 ? 10 : 30;
       say("W lhsight exited (status %d), restarting in %.0f s", st, wait);
@@ -591,7 +599,7 @@ static void accept_client(int ts, double now) {
   if (child > 0 && kill_at) logi("client connected while lhsight stops: lhsight starts again after it exits");
   if (child <= 0) {
     failures = 0;
-    restart_at = now;
+    restart_at = now + 0.5; /* a moment for its "O" line, so lhsight starts with the cameras it wants */
   }
 }
 
@@ -622,6 +630,9 @@ static void read_client(int i, double now) {
       if (i >= ncl || cl[i].fd != fd) return; /* a line to the clients closed this one */
     } else if (relay_path && rl_is_relay_line(c->in + s)) {
       relay_line(c, c->in + s, j - s);
+    } else {
+      int on;
+      if (sscanf(c->in + s, "O front %d", &on) == 1) c->front = on != 0;
     }
     s = j + 1;
   }
@@ -699,6 +710,17 @@ int main(int argc, char **argv) {
     }
     for (int i = 0; i < ncl; i++) cl_flush(i);
 
+    /* LHSync QPro: the front cameras while any client wants them; a running lhsight starts again with or without them */
+    int want = 0;
+    for (int i = 0; i < ncl; i++) want |= cl[i].front;
+    if (want != hs_front) {
+      hs_front = want;
+      if (ncl && child > 0 && !kill_at) {
+        logi("lhsight restarts %s the front cameras", want ? "with" : "without");
+        restarting = 1;
+        stop_capture();
+      }
+    }
     if (ncl) {
       idle_since = 0;
       if (child <= 0 && restart_at && now >= restart_at) start_capture();

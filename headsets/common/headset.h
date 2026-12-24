@@ -13,6 +13,10 @@
 /* Label of stray output of the camera reader: "E <hs_capture_name>: <text>". */
 extern const char *const hs_capture_name;
 
+/* LHSync QPro: a connected PC asked for the front cameras ("O front 1"). Set by lhsyncd before it (re)starts the camera
+ * reader; a headset that can't search them leaves it unread (the PC then hears nothing about them, and goes without). */
+extern int hs_front;
+
 /* Writes one line to the headset's log. */
 void hs_log(const char *line);
 

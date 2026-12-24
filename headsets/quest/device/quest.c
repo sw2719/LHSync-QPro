@@ -167,9 +167,13 @@ static int camera_list(const char *js, size_t len, char *out, size_t cap) {
     }
     p = oe;
   }
+  /* scan 1: the side cameras (OV7251). LHSync QPro: scan 2 for a 1280x1024 front camera (the Quest Pro's OG01A pair)
+   * while a PC asked for them (hs_front): lhsight.js searches those with front.c. Without OV7251s every camera is read. */
   size_t o = 0;
-  for (int i = 0; i < n && o + 32 < cap; i++)
-    o += snprintf(out + o, cap - o, "%s%d:%d:%d:%d", i ? "," : "", c[i].id, c[i].w, c[i].h, nside ? c[i].side : 1);
+  for (int i = 0; i < n && o + 32 < cap; i++) {
+    int scan = !nside ? 1 : c[i].side ? 1 : hs_front && c[i].w == 1280 && c[i].h == 1024 ? 2 : 0;
+    o += snprintf(out + o, cap - o, "%s%d:%d:%d:%d", i ? "," : "", c[i].id, c[i].w, c[i].h, scan);
+  }
   return n;
 }
 

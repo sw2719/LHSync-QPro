@@ -60,7 +60,8 @@ int ll_stray(char *b, size_t n, const char *capture_name, const char *text, size
   return fits(snprintf(b, n, "E %s: %.*s\n", capture_name, shown, text), n);
 }
 
-int ll_is_record(const char *ln, size_t len) { return len >= 2 && ln[0] && strchr("FTIWE", ln[0]) && ln[1] == ' '; }
+/* G: a front camera's short frame (LHSync QPro), which drivers that didn't ask for it ignore. */
+int ll_is_record(const char *ln, size_t len) { return len >= 2 && ln[0] && strchr("FGTIWE", ln[0]) && ln[1] == ' '; }
 
 int ll_parse_use(const char *ln, size_t len, char *out, size_t n) {
   if (len && ln[len - 1] == '\n') len--;

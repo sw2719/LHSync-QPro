@@ -17,13 +17,21 @@ add_custom_command(
   DEPENDS "${LHSYNC_DEVICE_TOOL}"
   VERBATIM)
 
+set(SCRIPT_C "${CMAKE_BINARY_DIR}/lhsight.inline.js")
+add_custom_command(
+  OUTPUT "${SCRIPT_C}"
+  COMMAND "${Python3_EXECUTABLE}" "${LHSYNC_DEVICE_TOOL}" inline --js "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.js"
+          --c "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.c" --headers "${LHSYNC_COMMON_DIR}" --out "${SCRIPT_C}"
+  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.js" "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.c"
+          "${LHSYNC_COMMON_DIR}/blobs.h" "${LHSYNC_COMMON_DIR}/short_frame.h" "${LHSYNC_DEVICE_TOOL}"
+  VERBATIM)
+# LHSync QPro: front.c, the front cameras' search, as a flat code image in lhsight.js (front_image.py).
 set(SCRIPT "${CMAKE_BINARY_DIR}/lhsight.js")
 add_custom_command(
   OUTPUT "${SCRIPT}"
-  COMMAND "${Python3_EXECUTABLE}" "${LHSYNC_DEVICE_TOOL}" inline --js "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.js"
-          --c "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.c" --headers "${LHSYNC_COMMON_DIR}" --out "${SCRIPT}"
-  DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.js" "${CMAKE_CURRENT_SOURCE_DIR}/lhsight.c"
-          "${LHSYNC_COMMON_DIR}/blobs.h" "${LHSYNC_COMMON_DIR}/short_frame.h" "${LHSYNC_DEVICE_TOOL}"
+  COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/front_image.py" --cc "${CMAKE_C_COMPILER}"
+          --src "${CMAKE_CURRENT_SOURCE_DIR}/front.c" --js "${SCRIPT_C}" --out "${SCRIPT}" --tmp "${CMAKE_BINARY_DIR}/front"
+  DEPENDS "${SCRIPT_C}" "${CMAKE_CURRENT_SOURCE_DIR}/front.c" "${CMAKE_CURRENT_SOURCE_DIR}/front_image.py"
   VERBATIM)
 
 # versionCode: major * 10000 + minor * 100 + patch.
