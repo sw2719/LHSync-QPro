@@ -57,8 +57,8 @@ float BuildDetailsPage(PageContext &c) {
 
   next(Group(c, y, "details.lighthouse",
              {{Str("details.station_source"), SourceName(s.lighthouse_driver)},
-              {Str("details.devices_moved"), s.tracked_devices >= 0 ? Fmt("%d", s.tracked_devices)
-                                                                    : std::string(Str("value.none"))}}));
+              {Str("details.tracked_devices"), s.tracked_devices >= 0 ? Fmt("%d", s.tracked_devices)
+                                                                      : std::string(Str("value.none"))}}));
 
   std::string offset = Str("value.none");
   if (s.t_m.size() >= 3)
