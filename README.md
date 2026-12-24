@@ -1,9 +1,11 @@
+English | [한국어](/README_ko.md)
+
 # LHSync QPro
-LHSync QPro is a fork of LHSync by CreoleVR.
+LHSync QPro is a fork of [LHSync](https://github.com/LHSync/LHSync).
 
 This fork mainly aims to improve on driver-side things and the magisk module for Quest Pro, while maintaining compatibility with other headsets.
 
-LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. 
+LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset, without need of a HMD mounted tracker. 
 A program on the headset (the headset part) reports the light spots its tracking cameras see,
 and the SteamVR driver on the PC finds the base stations among them and aligns lighthouse space to the headset.
 
