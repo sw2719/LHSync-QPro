@@ -3,9 +3,9 @@ LHSync QPro is a fork of LHSync by CreoleVR.
 
 This fork mainly aims to improve on driver-side things and the magisk module for Quest Pro, while maintaining compatibility with other headsets.
 
-LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
-program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
-PC finds the base stations among them and aligns lighthouse space to the headset.
+LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. 
+A program on the headset (the headset part) reports the light spots its tracking cameras see,
+and the SteamVR driver on the PC finds the base stations among them and aligns lighthouse space to the headset.
 
 ![LHSync QPro's Status tab: locked, two base stations seen](docs/app.png)
 
@@ -52,7 +52,7 @@ release on a connected Steam Frame. SteamVR on the headset loads it when it rest
 - **PC:** SteamVR on Windows; SteamVR, Monado or WiVRn on Linux.
 - **Base stations:** 2.0, 1.0, or the OpenHouse room.
 
-A lighthouse-tracked headset is not supported: LHSync stays off.
+A lighthouse-tracked headset is not supported. LHSync QPro will turn off if it detects one.
 
 ## Monado and WiVRn
 
@@ -80,14 +80,15 @@ Both base station drivers work:
 
 ## States
 
-| State | What to do |
+| State | What to do, what is it |
 |---|---|
-| **Looking for the headset** | Wake the headset; put PC and headset on one network. |
-| **No camera frames** | Put the headset on. |
+| **Looking for the headset** | A headset hasn't been found. Wake the headset; put PC and headset on one network. |
+| **No camera frames** | There are no camera frames, probably since it's on sleep. Put the headset on. |
 | **No base stations** | Switch on the base stations and a controller or tracker. |
-| **Base stations settling** | Move a controller around the room. |
-| **Finding the base stations** | Look at each base station and move around. |
-| **Aligned** | Nothing. |
+| **Base stations settling** | Openhouse is placing base stations. Move a controller around the room. |
+| **Finding the base stations** | Searching for base stations by camera. Look at each base station and move around. |
+| **Aligned** | Lighthouse devices are aligned to the headset's tracking space. |
+| **Locked** | Current alignment is confirmed and locked until either play space changes. |
 
 **Realign** drops the alignment and searches again. **Save report** on the Status tab writes the last 10 minutes,
 the log and the settings to a zip file in `%LOCALAPPDATA%\LHSync\reports` (Linux: `~/.local/share/LHSync/reports`).
