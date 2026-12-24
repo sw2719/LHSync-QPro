@@ -247,3 +247,30 @@ TEST_CASE("status: the relay object") {
   CHECK(m.status.relay_part.empty());
   CHECK_FALSE(m.status.relay_capture);
 }
+
+// LHSync QPro: the Quest Pro gets this build's headset part; the other Quests get upstream LHSync's, at its own version,
+// both as the root module lhsync.
+TEST_CASE("modules: the Quest Pro's part and the other Quests' part") {
+  size_t n = 0;
+  const lhsync::HeadsetManifest *list = lhsync::HeadsetManifests(&n);
+  std::vector<lhsync::Module> all = lhsync::BuiltinModules(list, n, "2.0.7");
+  const lhsync::Module *pro = lhsync::ModuleForHeadset(all, "seacliff", "");
+  REQUIRE(pro);
+  CHECK(pro->id == "quest");
+  CHECK(pro->file == "LHSync-quest.zip");
+  CHECK(pro->version == "2.0.7");  // this build's
+  CHECK(pro->models.size() == 1);
+  for (const char *dev : {"eureka", "panther", "hollywood"}) {
+    const lhsync::Module *other = lhsync::ModuleForHeadset(all, dev, "");
+    REQUIRE_MESSAGE(other, dev);
+    CHECK(other->id == "quest_stock");
+    CHECK(other->file == "LHSync-quest-stock.zip");
+    CHECK(other->version == "2.0.0");  // upstream's release
+    CHECK(other->author == "CreoleVR");
+  }
+  for (const lhsync::Module &m : all)
+    if (m.method == "adb_root_module") {
+      CHECK(m.module_id == "lhsync");
+      CHECK(m.replaces == std::vector<std::string>{"questlhsync"});
+    }
+}

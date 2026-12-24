@@ -1,0 +1,11 @@
+{ "id": "quest_stock",
+  "version": "2.0.0",
+  "author": "CreoleVR",
+  "models": [ { "name": "Quest 3", "codenames": ["eureka"], "hmd_names": ["quest3", "eureka"] },
+              { "name": "Quest 3S", "codenames": ["panther"], "hmd_names": ["quest3s", "panther"] },
+              { "name": "Quest 2", "codenames": ["hollywood"], "hmd_names": ["quest2", "hollywood"] } ],
+  "fetch": { "url": "https://github.com/LHSync/LHSync/releases/download/v2.0.0/LHSync-quest.zip",
+             "sha256": "e0b9dae566d802aa340478383eb8e6bb63f1dfb51e60a31aae574cb10b48dd08",
+             "output": "LHSync-quest-stock.zip" },
+  "install": { "method": "adb_root_module", "file": "LHSync-quest-stock.zip", "module_id": "lhsync",
+               "replaces": ["questlhsync"] } }

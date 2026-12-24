@@ -3,6 +3,7 @@
 
 Subcommands:
   stage         lays out the Windows install folder from a build directory, a headset-parts folder and an adb folder
+  fetch-parts   downloads the headset parts that manifests take from other releases (LHSync QPro), SHA-256 checked
   fetch-adb     downloads Google's platform-tools for Windows and extracts adb (pinned in installer/adb.json)
   fetch-fonts   downloads Liberation fonts and extracts the faces of the Linux app (pinned in installer/fonts.json)
   zip           writes LHSync-QPro-windows.zip from a stage folder
@@ -127,9 +128,16 @@ def manifests():
     return out
 
 
+def fetched_parts():
+    """(id, fetch) of every manifest with a fetch key (LHSync QPro: a headset part taken from another release, its
+    url, sha256 and output), sorted by id."""
+    return [(mid, m["fetch"]) for mid, m in manifests() if "fetch" in m]
+
+
 def headset_outputs():
-    """build.output of every manifest that has a build key, sorted."""
-    return sorted({m["build"]["output"] for _, m in manifests() if "build" in m and m["build"].get("output")})
+    """build.output of every manifest that has a build key, and fetch.output of every one with a fetch key, sorted."""
+    built = {m["build"]["output"] for _, m in manifests() if "build" in m and m["build"].get("output")}
+    return sorted(built | {f["output"] for _, f in fetched_parts()})
 
 
 def release_files():
@@ -139,6 +147,8 @@ def release_files():
     for _, m in manifests():
         if "build" in m and m["build"].get("output"):
             names.add(m["build"]["output"])
+        if "fetch" in m:
+            names.add(m["fetch"]["output"])
         on_headset = m.get("install", {}).get("on_headset")
         if isinstance(on_headset, str):
             on_headset = [on_headset]
@@ -437,6 +447,32 @@ def cmd_fetch_adb(a):
         return 0
     download_and_extract(pin["url"], out_dir, "platform-tools-", ".zip",
                          lambda path: extract_adb(path, pin, out_dir, epoch))
+    return 0
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# fetch-parts (LHSync QPro)
+
+def place_fetched(path, fetch, dest):
+    got = sha256_file(path)
+    if got != fetch["sha256"].lower():
+        raise Refused("%s: SHA-256 %s, the manifest pins %s" % (fetch["url"], got, fetch["sha256"]))
+    shutil.copyfile(path, dest)
+    print("%s  %s" % (got, os.path.basename(dest)))
+
+
+def cmd_fetch_parts(a):
+    out_dir = os.path.abspath(a.out)
+    os.makedirs(out_dir, exist_ok=True)
+    for mid, fetch in fetched_parts():
+        for key in ("url", "sha256", "output"):
+            if not fetch.get(key):
+                raise Refused("headsets/%s/headset.json: fetch.%s is missing" % (mid, key))
+        dest = os.path.join(out_dir, fetch["output"])
+        if os.path.isfile(dest) and sha256_file(dest) == fetch["sha256"].lower():
+            print("%s  %s (there already)" % (fetch["sha256"].lower(), fetch["output"]))
+            continue
+        download_and_extract(fetch["url"], out_dir, "part-", ".tmp", lambda path: place_fetched(path, fetch, dest))
     return 0
 
 
@@ -911,6 +947,9 @@ def parser():
                    help="accept a PE file without version resource (warning); not for release files")
     s.set_defaults(func=cmd_stage)
 
+    s = sub.add_parser("fetch-parts", help="download the headset parts that manifests take from other releases (fetch)")
+    s.add_argument("--out", default=os.path.join(ROOT, "build", "headsets", "out"))
+    s.set_defaults(func=cmd_fetch_parts)
     s = sub.add_parser("fetch-adb", help="download and extract adb (installer/adb.json)")
     s.add_argument("--pin", default=os.path.join(INSTALLER_DIR, "adb.json"))
     s.add_argument("--out", default=os.path.join(default_out, "adb"))

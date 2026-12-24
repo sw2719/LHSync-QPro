@@ -71,6 +71,9 @@ void ModuleRow(PageContext &c, float y, const Module &m, const RowState &st) {
                         st.enabled);
     r.value_right = b.x - kRowControlGap;
   }
+  // LHSync QPro: the note is cut 16 before a long state text (an install's error)
+  if (!r.value.empty())
+    r.description_right = r.value_right - c.measure.MeasureText(r.value, Type::Body) - kRowControlGap;
 }
 
 // State of an adb_root_module module. dev: the connected headset the steps use; mine: it belongs to this module.

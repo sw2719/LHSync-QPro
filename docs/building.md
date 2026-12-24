@@ -20,6 +20,7 @@ python tools/build_headsets.py
 Installer (Inno Setup 6):
 
 ```
+python tools/package.py fetch-parts
 python tools/package.py fetch-adb --out build/packaging/adb
 python tools/package.py stage --build-dir build/windows --headset-parts build/headsets/out --adb build/packaging/adb --out build/packaging/stage
 ISCC /DAppVersion=<VERSION> /DStageDir=<full path of build/packaging/stage> /DOutputDir=<folder> installer\LHSync.iss

@@ -254,7 +254,7 @@ TEST_CASE("modules: install, text box with keys, the modules folder") {
     if (s.name == "modules_not_installed") m = s.model;
   PageApp app;
   app.ui.tab = lhsync::pages::kTabModules;
-  auto c = ClickAt(app, m, 1150, 192);
+  auto c = ClickAt(app, m, 1150, 270);  // LHSync QPro: the Quest Pro row, under the other Quests' one
   REQUIRE(c.size() == 1);
   CHECK(c[0].kind == Command::SetupInstall);
   CHECK(c[0].arg == "install");
@@ -263,12 +263,12 @@ TEST_CASE("modules: install, text box with keys, the modules folder") {
   for (auto &mod : m.setup.modules)
     if (mod.method == "ssh_script" && ssh_id.empty()) ssh_id = mod.id;
   REQUIRE_FALSE(ssh_id.empty());
-  // Install over SSH with an empty box focuses the box.
-  CHECK(ClickAt(app, m, 1150, 270).empty());
+  // Install over SSH with an empty box focuses the box. (LHSync QPro: the row at 312, under the two Quest rows)
+  CHECK(ClickAt(app, m, 1150, 348).empty());
   CHECK(app.ui.focus == "ssh." + ssh_id);
   ClickAt(app, m, 600, 600);  // elsewhere: focus leaves
   CHECK(app.ui.focus.empty());
-  ClickAt(app, m, 800, 270);
+  ClickAt(app, m, 800, 348);
   CHECK(app.ui.focus == "ssh." + ssh_id);
   RecordingCanvas rc = Rec();
   app.TypeText("usr@192.168.1.7");
@@ -291,12 +291,12 @@ TEST_CASE("modules: install, text box with keys, the modules folder") {
   CHECK(c[0].kind == Command::SetupSshInstall);
   CHECK(c[0].id == ssh_id);
   CHECK(c[0].arg == "usr@192.168.1.71");
-  c = ClickAt(app, m, 1150, 270);
+  c = ClickAt(app, m, 1150, 348);
   REQUIRE(c.size() == 1);
   CHECK(c[0].arg == "usr@192.168.1.71");
 
   // The Open button of the modules folder row.
-  c = ClickAt(app, m, 1150, 372);
+  c = ClickAt(app, m, 1150, 450);
   REQUIRE(c.size() == 1);
   CHECK(c[0].kind == Command::OpenModulesFolder);
 }
