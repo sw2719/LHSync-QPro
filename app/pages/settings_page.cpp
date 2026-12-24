@@ -14,6 +14,7 @@ struct ToggleSpec {
   const char *label;  // strings code
   bool def;           // value when the status carries no settings
   bool steamvr_only;  // absent under the Monado host
+  const char *description = nullptr;  // strings code; nullptr: none
 };
 
 const ToggleSpec kToggles[] = {
@@ -25,6 +26,12 @@ const ToggleSpec kToggles[] = {
     {"check_updates", "setting.check_updates", true, false},
 };
 
+// LHSync QPro: its own settings, after upstream's rows
+const ToggleSpec kQproToggles[] = {
+    {"lock_alignment", "setting.lock_alignment", true, false, "setting.lock_alignment.description"},
+    {"front_cameras", "setting.front_cameras", false, false, "setting.front_cameras.description"},
+};
+
 }  // namespace
 
 float BuildSettingsPage(PageContext &c) {
@@ -34,16 +41,18 @@ float BuildSettingsPage(PageContext &c) {
   bool monado = m.host == "monado";
   float y = kContentTop;
 
-  for (const ToggleSpec &t : kToggles) {
-    if (monado && t.steamvr_only) continue;
+  auto toggle = [&](const ToggleSpec &t) {
+    if (monado && t.steamvr_only) return;
     Rect box = RowBox(c, y);
-    c.scene.Add<CardRow>(Scene::Content, box, Str(t.label));
+    CardRow &row = c.scene.Add<CardRow>(Scene::Content, box, Str(t.label));
+    if (t.description) row.description = Str(t.description);
     bool on = m.Setting(t.key, t.def);
     c.scene.Add<ToggleSwitch>(Scene::Content, c.measure, box.Right() - kRowRightPad, box.y + box.h / 2, on,
                               Str("toggle.on"), Str("toggle.off"),
                               std::string("cmd:set:") + t.key + ":" + (on ? "false" : "true"), live);
     y += kRowHeight + kRowGap;
-  }
+  };
+  for (const ToggleSpec &t : kToggles) toggle(t);
 
   // Controller relay: shown with a headset part that takes controllers, and while the setting is on.
   {
@@ -123,7 +132,27 @@ float BuildSettingsPage(PageContext &c) {
     std::string t = Str("button.reset_room");
     c.scene.Add<Button>(Scene::Content, ButtonBoxInRow(box.Right() - kRowRightPad, box.y, ButtonWidth(c.measure, t)), t,
                         Button::OnCard, "dialog:reset_room", live);
-    y += kRowHeight;
+    y += kRowHeight + kRowGap;
+  }
+
+  // LHSync QPro: the alignment lock, the front cameras and the language
+  for (const ToggleSpec &t : kQproToggles) toggle(t);
+  // LHSync QPro: the language. Unset, the system's (Korean on a Korean system, else English); a pick is kept.
+  {
+    const std::string lang = LanguageOf(m);
+    Expander &e = c.scene.Add<Expander>(Scene::Content, RowBox(c, y), Str("setting.language"), 2, c.ui.language_open);
+    e.action = "expand:language";
+    e.value = Str(lang == "ko" ? "setting.language.ko" : "setting.language.en");
+    if (e.open) {
+      const char *codes[] = {"en", "ko"};
+      for (int i = 0; i < 2; i++) {
+        Rect r{e.box.x, e.RowTop(i), e.box.w, kExpanderRowHeight};
+        RadioRow &rr = c.scene.Add<RadioRow>(Scene::Content, r, Str(i ? "setting.language.ko" : "setting.language.en"), "",
+                                             lang == codes[i], std::string("cmd:set:language:") + codes[i]);
+        rr.enabled = live;
+      }
+    }
+    y += e.TotalHeight();
   }
   return y;
 }

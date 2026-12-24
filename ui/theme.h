@@ -54,6 +54,7 @@ constexpr Color kInfoBarCritical = Rgb(0x442726);
 constexpr float kTitleBaseline = 72;
 constexpr float kTabBaseline = 122;
 constexpr float kTabX[4] = {56, 150, 252, 366};
+constexpr float kTabGap = 42;  // LHSync QPro: between one tab's label and the next
 constexpr float kTabBarY = 132;
 constexpr float kTabBarWidth = 24;
 constexpr float kTabBarHeight = 4;

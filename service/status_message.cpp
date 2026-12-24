@@ -80,12 +80,14 @@ std::string StatusJson(const StatusInput &in, bool for_file) {
     w.BeginObject();
     w.Key("serial").Str(serial).Key("generation").Int(GenerationNumber(s.generation)).Key("channel").Int(s.channel);
     w.Key("support").Int(s.support).Key("seen_s").Num(s.seen_s).Key("distance_m").Num(s.distance_m);
+    w.Key("heard").Int(s.heard).Key("heard_by").Num(s.heard_by);  // LHSync QPro
     w.EndObject();
   }
   w.EndArray();
 
   w.Key("alignment").BeginObject();
   w.Key("has").Bool(e.has).Key("locked").Bool(e.locked).Key("paused").Bool(e.paused).Key("yaw_deg").Num(e.yaw_deg);
+  w.Key("align_locked").Bool(e.align_locked);  // LHSync QPro: the alignment lock is on
   w.Key("t").BeginArray().Num(e.t.x).Num(e.t.y).Num(e.t.z).EndArray();
   w.Key("median_deg").Num(e.median_deg).Key("sightings").Int(e.sightings).Key("since_s").Num(e.since_s);
   w.Key("settling_cm").Num(e.settling_cm);

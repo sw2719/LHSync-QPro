@@ -1,6 +1,7 @@
 #include "app/pages/page_app.h"
 
 #include <algorithm>
+#include <cmath>
 
 #include "app/pages/page_util.h"
 
@@ -26,6 +27,7 @@ StateView StateOf(const PageModel &m) {
   if (code == "host_off" && m.setup.monado_enabled) code = "host_off_monado";
   if (code == "acquiring" && s.head == "still") code = "acquiring_still";
   if (code == "acquiring" && s.head == "frozen") code = "acquiring_frozen";
+  if (code == "aligned" && s.align_locked) code = "locked";  // LHSync QPro: the alignment lock is on
   if (!HasStr("state." + code + ".title")) code = "not_responding";
   v.code = code;
   v.title = Str(("state." + code + ".title").c_str());
@@ -39,8 +41,9 @@ StateView StateOf(const PageModel &m) {
                     {"n", code == "no_stations" ? Fmt("%d", std::max(0, s.stations_listed))
                           : code == "acquiring_frozen" ? Num(s.head_s, 0)
                                                        : spots},
-                    {"x", Num(s.median_deg, 2)}});
-  if (code == "aligned") v.icon = StateIcon::Success;
+                    {"x", Num(s.median_deg, 2)},
+                    {"grade", Str(MedianGrade(s.median_deg))}});
+  if (code == "aligned" || code == "locked") v.icon = StateIcon::Success;
   else if (code == "searching" || code == "connecting" || code == "settling" || code.compare(0, 9, "acquiring") == 0)
     v.icon = StateIcon::Progress;
   else if (code == "no_cameras" || code == "no_stations" || code == "driver_off") v.icon = StateIcon::Caution;
@@ -57,10 +60,13 @@ void BuildHeader(const PageModel &m, const UiState &ui, Canvas &measure, Scene &
   scene.Add<Label>(Scene::Fixed, measure, kMargin, kTitleBaseline, Str("app.title"), Type::Title, kText);
   scene.Add<Label>(Scene::Fixed, measure, kContentRight, kTitleBaseline, m.app_version, Type::Caption, kTextTertiary,
                    Align::Right);
-  scene.Add<Tabs>(Scene::Fixed, measure,
-                  std::vector<std::string>{Str("tab.status"), Str("tab.details"), Str("tab.settings"),
-                                           Str("tab.modules")},
-                  kTabX, kTabBaseline, ui.tab, "tab");
+  // LHSync QPro: each tab after the one before by its measured width and a gap (the labels' widths differ by language)
+  std::vector<std::string> labels{Str("tab.status"), Str("tab.details"), Str("tab.settings"), Str("tab.modules")};
+  // (English: upstream's places, which fit its labels)
+  float xs[4] = {kTabX[0], kTabX[1], kTabX[2], kTabX[3]};
+  if (CurrentLang() != Lang::En)
+    for (int i = 1; i < 4; i++) xs[i] = std::round(xs[i - 1] + measure.MeasureText(labels[i - 1], Type::Body) + kTabGap);
+  scene.Add<Tabs>(Scene::Fixed, measure, labels, xs, kTabBaseline, ui.tab, "tab");
 }
 
 void BuildDialog(const PageModel &m, const UiState &ui, Canvas &measure, Scene &scene, float page_h) {
@@ -95,6 +101,7 @@ size_t NextChar(const std::string &s, size_t i) {
 }  // namespace
 
 Scene PageApp::Build(const PageModel &m, Canvas &measure) {
+  CurrentLang() = LanguageOf(m) == "ko" ? Lang::Ko : Lang::En;  // LHSync QPro
   for (int pass = 0; pass < 2; pass++) {
     Scene scene;
     scene.scroll.viewport = Rect{0, kScrollTop, kPageWidth, page_h - kScrollTop};
@@ -249,6 +256,8 @@ std::vector<Command> PageApp::Activate(const std::string &a) {
     ui.events_open = !ui.events_open;
   } else if (a == "expand:headset") {
     ui.headset_open = !ui.headset_open;
+  } else if (a == "expand:language") {
+    ui.language_open = !ui.language_open;
   } else if (a == "expand:devices") {
     ui.devices_open = !ui.devices_open;
   } else if (a == "dialog:reset_room") {

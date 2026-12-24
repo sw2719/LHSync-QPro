@@ -14,6 +14,8 @@ function(lhsync_add_test)
   add_executable(test_${T_NAME} ${T_SOURCES})
   target_link_libraries(test_${T_NAME} PRIVATE lhsync_doctest_main ${T_LIBS})
   add_test(NAME ${T_NAME} COMMAND test_${T_NAME})
+  # LHSync QPro: the pages in English, whatever the system's language (app/pages/language.cpp)
+  set_tests_properties(${T_NAME} PROPERTIES ENVIRONMENT "LHSYNC_LANG=en")
 endfunction()
 
 file(GLOB _lhsync_test_lists CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/unit/*/CMakeLists.txt")

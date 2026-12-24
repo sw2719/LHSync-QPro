@@ -287,6 +287,8 @@ EngineStatus Engine::GetStatus(double now) {
     ss.support = e.support;
     ss.seen_s = e.last_seen;
     ss.distance_m = e.dist;
+    ss.heard = e.heard;
+    ss.heard_by = e.heard_by;
     s.stations.push_back(ss);
   }
 
@@ -1359,11 +1361,13 @@ EngineCore::Status EngineCore::GetStatus(double now) {
   s.nstations = (int)keys.size();
   V3 head;
   bool hh = poses_.Latest(head);
+  const std::map<std::string, Solver::Heard> heard = solver_.heard();
   for (size_t i = 0; i < keys.size(); i++) {
     Status::St e;
     e.serial = keys[i];
     e.anchor = sfile_.loaded && keys[i] == sfile_.anchor;
     e.measured = solver_.measured(keys[i]);
+    if (auto h = heard.find(keys[i]); h != heard.end()) e.heard = h->second.ch, e.heard_by = h->second.by;
     auto it = st.per.find(keys[i]);
     e.support = it == st.per.end() ? 0 : it->second;
     auto lt = st.last.find(keys[i]);

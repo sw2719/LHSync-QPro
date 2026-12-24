@@ -4,6 +4,7 @@
 
 #include "app/pages/samples.h"
 #include "ui_test_util.h"
+#include "ui/theme.h"
 
 using namespace uitest;
 using lhsync::pages::Command;
@@ -141,6 +142,10 @@ TEST_CASE("settings: toggles, headset choice, Reset room dialog") {
   CHECK(app.ui.dialog.empty());
 }
 
+// The address box's y at the content's end: LHSync QPro's three rows (two toggles and the language) come after the Room
+// row, each a row and a gap.
+const float kHostsY = 666 - 3 * (lhsync::ui::theme::kRowHeight + lhsync::ui::theme::kRowGap);
+
 TEST_CASE("settings: the address box of the Headset expander sets hosts") {
   PageModel m;
   PageApp app;
@@ -151,10 +156,10 @@ TEST_CASE("settings: the address box of the Headset expander sets hosts") {
     }
   REQUIRE(app.ui.headset_open);
   // The box: x 768..1089, y 644..688 at the content's end; Save right of it.
-  CHECK(ClickAt(app, m, 900, 666).empty());
+  CHECK(ClickAt(app, m, 900, kHostsY).empty());
   CHECK(app.ui.focus == "hosts");
   app.TypeText("192.168.1.60, 192.168.1.61:47290;192.168.1.62");
-  auto c = ClickAt(app, m, 1150, 666);
+  auto c = ClickAt(app, m, 1150, kHostsY);
   REQUIRE(c.size() == 1);
   CHECK(c[0].kind == Command::Set);
   CHECK(c[0].key == "hosts");
@@ -167,7 +172,7 @@ TEST_CASE("settings: the address box of the Headset expander sets hosts") {
 
   // The box starts from the setting's value; Enter saves; an empty box clears the list.
   REQUIRE(m.ApplyMessage(R"({"type":"status","settings":{"hosts":["192.168.1.70"]}})"));
-  ClickAt(app, m, 900, 666);
+  ClickAt(app, m, 900, kHostsY);
   CHECK(app.ui.text["hosts"] == "192.168.1.70");
   RecordingCanvas rc = Rec();
   for (int i = 0; i < 12; i++) app.KeyDown(m, rc, Key::Backspace);
@@ -219,11 +224,11 @@ TEST_CASE("settings: the address box takes input only while the service answers"
   PageModel early = m;
   early.status = lhsync::pages::StatusModel();
   early.status.candidates = m.status.candidates;
-  ClickAt(app, early, 900, 666);
+  ClickAt(app, early, 900, kHostsY);
   CHECK(app.ui.focus.empty());
   CHECK(app.ui.text.count("hosts") == 0);
   // The service goes while the user types: Enter keeps the text, as Save is off.
-  ClickAt(app, m, 900, 666);
+  ClickAt(app, m, 900, kHostsY);
   REQUIRE(app.ui.focus == "hosts");
   app.TypeText("192.168.1.60");
   m.not_responding = true;
@@ -331,7 +336,7 @@ TEST_CASE("scrolling: wheel moves the content, clamps, and keeps the header fixe
   Render(rc, app, m);
   CHECK(HasCard(rc, 256 - 96));
   CHECK(FindTextAt(rc, "Headset", 132, 299 - 96));
-  CHECK(FindTextAt(rc, "LHSync", 56, 72));   // header does not move
+  CHECK(FindTextAt(rc, "LHSync QPro", 56, 72));  // LHSync QPro   // header does not move
   CHECK(FindTextAt(rc, "Status", 56, 122));
   bool clip = false;
   for (auto &op : rc.ops())

@@ -1,6 +1,7 @@
 #include "app/preview.h"
 
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <memory>
 #include <system_error>
@@ -14,6 +15,12 @@
 namespace lhsync {
 
 int RenderPreview(const std::string &folder, const std::string &app_version) {
+  // LHSync QPro: the samples without a language setting are drawn in English, whatever the system's
+#ifdef _WIN32
+  _putenv_s("LHSYNC_LANG", "en");
+#else
+  setenv("LHSYNC_LANG", "en", 1);
+#endif
   std::error_code ec;
   std::filesystem::create_directories(std::filesystem::u8path(folder), ec);
   if (ec) {

@@ -43,7 +43,7 @@ TEST_CASE("state view: titles and lines with their values") {
   PageModel m = Fixture("status_aligned.json");
   StateView v = StateOf(m);
   CHECK(v.title == "Aligned");
-  CHECK(v.line == "Median error 0.14°");
+  CHECK(v.line == "Median error 0.14°, good");
   CHECK(v.icon == lhsync::ui::StateIcon::Success);
   // The page still shows two stations; the source lists one now.
   m.status.state = "no_stations";

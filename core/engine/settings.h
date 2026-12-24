@@ -19,6 +19,7 @@ struct Settings {
   bool controller_relay = false;     // the hand controllers go to a headset part that holds this PC's relay key
   bool lock_alignment = true;        // LHSync QPro: an alignment every station held is kept (Solver, kLockAfter)
   bool front_cameras = false;        // LHSync QPro: the Quest Pro's front cameras' dots hold the running fit
+  std::string language;              // LHSync QPro: the app's language, "en" or "ko"; empty: the system's
 };
 
 // The settings as one JSON object with "version": the text of settings.json and of the status message's "settings".

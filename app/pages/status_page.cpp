@@ -126,10 +126,19 @@ float BuildStatusPage(PageContext &c) {
         float base = e.RowTop(i) + kExpanderRowBaseline;
         const float *col = kStationColumns;
         sc.Add<Label>(Scene::Content, c.measure, col[0], base, OrNone(st.serial), Type::Body, kText);
-        sc.Add<Label>(Scene::Content, c.measure, col[1], base,
-                      st.channel ? StrFill("station.generation", {{"g", GenerationText(st.generation)}, {"c", Fmt("%d", st.channel)}})
-                                 : GenerationText(st.generation),
-                      Type::Body, kTextSecondary);
+        // LHSync QPro: the channel in green when the cameras heard its rotor at the station's place, clearly; "seen as"
+        // another (amber) when they heard another station's
+        std::string ch = st.channel ? StrFill("station.generation", {{"g", GenerationText(st.generation)}, {"c", Fmt("%d", st.channel)}})
+                                    : GenerationText(st.generation);
+        Color chc = kTextSecondary;
+        if (st.channel && st.heard > 0 && st.heard_by >= 0.05) {
+          if (st.heard == st.channel) chc = kSuccess;
+          else {
+            ch = StrFill("station.seen_as", {{"text", ch}, {"c", Fmt("%d", st.heard)}});
+            chc = kCaution;
+          }
+        }
+        sc.Add<Label>(Scene::Content, c.measure, col[1], base, ch, Type::Body, chc);
         if (!Has(st.seen_s)) {
           sc.Add<Label>(Scene::Content, c.measure, col[2], base, Str("station.not_seen"), Type::Body, kTextTertiary);
         } else {

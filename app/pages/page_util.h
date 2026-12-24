@@ -14,6 +14,20 @@
 namespace lhsync {
 namespace pages {
 
+// LHSync QPro: a word for the median error (strings code): a right alignment holds 0.1-0.25 deg; over 0.3 it is off
+// somewhat (one station's sightings left, a fit sliding), over 0.5 likely wrong.
+// LHSync QPro: the app's language: the setting, else Korean on a Korean system, else English.
+std::string SystemLanguage();
+inline std::string LanguageOf(const PageModel &m) {
+  const JVal *v = m.status.settings.get("language");
+  if (v && v->t == JVal::Str && (v->s == "en" || v->s == "ko")) return v->s;
+  return SystemLanguage();
+}
+
+inline const char *MedianGrade(double deg) {
+  return !(deg >= 0) ? "grade.none" : deg < 0.3 ? "grade.good" : deg < 0.5 ? "grade.fair" : "grade.poor";
+}
+
 // v with `decimals` digits after the point; the none text for NaN.
 inline std::string Num(double v, int decimals) {
   if (!Has(v)) return Str("value.none");

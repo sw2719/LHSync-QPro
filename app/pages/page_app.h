@@ -19,6 +19,7 @@ struct UiState {
   bool stations_open = true;
   bool events_open = false;
   bool headset_open = false;   // Settings: headset choice
+  bool language_open = false;  // Settings: the language (LHSync QPro)
   bool devices_open = false;   // Modules: device choice
   std::string dialog;          // "reset_room" or empty
   std::map<std::string, std::string> text;  // text box contents by id

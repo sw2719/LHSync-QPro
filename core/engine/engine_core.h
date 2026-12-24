@@ -108,7 +108,14 @@ class EngineCore {
     double med = -1, pose_delay = 0, rtt = 0, cam_fps = 0, spot_rate = 0, sight_rate = 0, lag_cm = 0, locked_for = -1;
     int head_still = 0;  // 1: still for 2 s; 2: frozen (kFrozen s while lamp spots move)
     int n = 0, nstations = 0;
-    struct St { std::string serial; int support = 0; bool anchor = false, measured = false; double last_seen = -1, dist = 0; };
+    struct St {
+      std::string serial;
+      int support = 0;
+      bool anchor = false, measured = false;
+      double last_seen = -1, dist = 0;
+      int heard = 0;        // LHSync QPro: the channel the rotor check heard at its place (Solver::heard); 0: none yet
+      double heard_by = 0;  // by how much over the next rotor
+    };
     std::vector<St> st;
   };
   Status GetStatus(double now);

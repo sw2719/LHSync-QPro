@@ -17,7 +17,8 @@ namespace uitest {
 using namespace lhsync;
 using namespace lhsync::ui;
 
-// Advance widths of Segoe UI Variable Text at 20 units, measured with DirectWrite; other strings 10 per byte.
+// Advance widths of Segoe UI Variable Text at 20 units, measured with DirectWrite; other strings 10 per byte, a Hangul
+// syllable (three bytes, lead 0xEA-0xED) one em.
 inline float Measure(const std::string &s, Type t) {
   struct W {
     const char *s;
@@ -31,11 +32,23 @@ inline float Measure(const std::string &s, Type t) {
       {"On", 26.396f},           {"Off", 27.598f},              {"Update", 64.688f},
       {"Reinstall", 73.125f},    {"Open log", 82.432f},         {"Open data folder", 150.488f},
       {"Cancel", 58.418f},
+      // LHSync QPro: ink width in the D2D preview (status_locked), rounded up
+      {"2.0, channel 2, seen as 1", 206.0f},
   };
   if (t == Type::Body)
     for (auto &e : table)
       if (s == e.s) return e.w;
-  return 0.5f * TypeSize(t) * (float)s.size();
+  float units = 0;
+  for (size_t i = 0; i < s.size(); i++) {
+    unsigned char b = (unsigned char)s[i];
+    if (b >= 0xEA && b <= 0xED && i + 2 < s.size()) {
+      units += 2;
+      i += 2;
+    } else {
+      units += 1;
+    }
+  }
+  return 0.5f * TypeSize(t) * units;
 }
 
 inline RecordingCanvas Rec() { return RecordingCanvas(&Measure); }

@@ -40,7 +40,8 @@ std::string SettingsJson(const Settings &s) {
   w.Key("level_with_imu").Bool(s.level_with_imu).Key("hide_unplaced").Bool(s.hide_unplaced);
   w.Key("record_sessions").Bool(s.record_sessions).Key("show_window_on_start").Bool(s.show_window_on_start);
   w.Key("check_updates").Bool(s.check_updates).Key("controller_relay").Bool(s.controller_relay);
-  w.Key("lock_alignment").Bool(s.lock_alignment).Key("front_cameras").Bool(s.front_cameras).EndObject();
+  w.Key("lock_alignment").Bool(s.lock_alignment).Key("front_cameras").Bool(s.front_cameras);
+  w.Key("language").Str(s.language).EndObject();
   return w.str();
 }
 
@@ -54,6 +55,14 @@ bool SetSetting(Settings &s, const std::string &key, const JVal &value, std::str
       s.*b.field = value.b;
       return true;
     }
+  if (key == "language") {  // LHSync QPro
+    if (value.t != JVal::Str || (value.s != "" && value.s != "en" && value.s != "ko")) {
+      if (error) *error = "language is not \"en\" or \"ko\"";
+      return false;
+    }
+    s.language = value.s;
+    return true;
+  }
   if (key == "hosts") {
     if (value.t != JVal::Arr) {
       if (error) *error = "hosts is not a list";

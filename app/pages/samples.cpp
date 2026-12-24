@@ -160,6 +160,21 @@ PageModel SampleModel(const std::string &state, const std::string &app_version) 
 
 std::vector<Sample> PreviewSamples(const std::string &app_version) {
   std::vector<Sample> out;
+  // LHSync QPro: the Korean pages, then every sample in English (their language set, not the system's)
+  for (const char *state : {"aligned", "acquiring", "searching"})
+    for (int t = 0; t < 3; t++) {
+      static const char *tabs_ko[] = {"status", "details", "settings"};
+      Sample s;
+      s.name = std::string("ko_") + tabs_ko[t] + "_" + state;
+      s.model = SampleModel(state, app_version);
+      JVal ko;
+      ko.t = JVal::Str;
+      ko.s = "ko";
+      s.model.status.settings.t = JVal::Obj;
+      s.model.status.settings.o.push_back({"language", ko});
+      s.ui.tab = t;
+      out.push_back(std::move(s));
+    }
   const char *tabs[] = {"status", "details", "settings"};
   for (const std::string &state : SampleStates()) {
     for (int t = 0; t < 3; t++) {
@@ -204,6 +219,29 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
     out.push_back(std::move(s));
   }
 
+  // LHSync QPro: the alignment lock on; the channels as the cameras heard them (confirmed, another, not yet)
+  {
+    Sample s;
+    s.name = "status_locked";
+    s.model = SampleModel("aligned", app_version);
+    s.model.status.align_locked = true;
+    if (s.model.status.stations.size() >= 2) {
+      s.model.status.stations[0].heard = s.model.status.stations[0].channel;
+      s.model.status.stations[0].heard_by = 0.2;
+      s.model.status.stations[1].heard = s.model.status.stations[0].channel;
+      s.model.status.stations[1].heard_by = 0.2;
+    }
+    s.ui.tab = kTabStatus;
+    out.push_back(std::move(s));
+  }
+  {
+    Sample s;
+    s.name = "status_fair";
+    s.model = SampleModel("aligned", app_version);
+    s.model.status.median_deg = 0.38;
+    s.ui.tab = kTabStatus;
+    out.push_back(std::move(s));
+  }
   {
     Sample s;
     s.name = "settings_dialog_reset_room";

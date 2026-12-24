@@ -244,6 +244,19 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
   auto identify = [&](const X4 &x, Id &o) { return RotorNaming(ctx, x, keys.size(), S, Z, o); };
   Id cur;
   if (!identify(x_, cur)) return;
+  {  // LHSync QPro: each scored place's best rotor, for the app
+    std::lock_guard<std::mutex> g(m_);
+    for (size_t n = 0; n < cur.at.size(); n++) {
+      size_t best = 0;
+      double next = -kInf;
+      for (size_t i = 1; i < u.size(); i++)
+        if (cur.sc[n][i] > cur.sc[n][best]) best = i;
+      for (size_t i = 0; i < u.size(); i++)
+        if (i != best) next = std::max(next, cur.sc[n][i]);
+      auto it = ch_.find(keys[u[best]]);
+      heard_[keys[u[cur.at[n]]]] = {it == ch_.end() ? 0 : it->second, cur.sc[n][best] - next, now};
+    }
+  }
   auto say = [&](const std::string &key, const char *code, std::vector<Field> f) {  // once per alignment
     if (key == id_said_) return;
     id_said_ = key;

@@ -112,12 +112,15 @@ StatusModel ParseStatus(const JVal &msg) {
         si.support = N(&e, "support");
         si.seen_s = NotNegative(&e, "seen_s");
         si.distance_m = Positive(&e, "distance_m");
+        si.heard = I(&e, "heard", 0);
+        si.heard_by = Has(N(&e, "heard_by")) ? N(&e, "heard_by") : 0;
         s.stations.push_back(si);
       }
 
   const JVal *al = Obj(msg, "alignment");
   s.has_alignment = B(al, "has", false);
   s.locked = B(al, "locked", false);
+  s.align_locked = B(al, "align_locked", false);
   s.paused = B(al, "paused", false);
   s.yaw_deg = N(al, "yaw_deg");
   s.median_deg = NotNegative(al, "median_deg");

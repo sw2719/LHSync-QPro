@@ -109,6 +109,11 @@ class Solver {
   }
   void Unlock(const char *reason);
   bool locked() const { return locked_; }
+  // LHSync QPro: what the rotor check last heard at a station's place, for the app (nothing decides by it): the channel
+  // whose rotor the sightings there follow best of the stations present, by how much over the next (kNamed: clearly),
+  // and when.
+  struct Heard { int ch = 0; double by = 0, t = -1; };
+  std::map<std::string, Heard> heard() const { std::lock_guard<std::mutex> g(m_); return heard_; }
   StepStat Step(double now);
   bool has_x() const { return has_x_; }
   size_t rays() const { std::lock_guard<std::mutex> g(m_); return rt_.size(); }
@@ -202,6 +207,7 @@ class Solver {
   // by others' (since the last new alignment), since when every condition to lock has held, since when the locked
   // alignment has been blind (the safety net), and what it last saw.
   bool lock_on_ = true, locked_ = false, id_ok_ = false, id_bad_ = false;
+  std::map<std::string, Heard> heard_;  // under m_
   double lock_since_ = -1, net_since_ = -1;
   int net_in_ = 0, net_view_ = 0;
   // Short frames since t0 that had a station in view where x puts it (a station frame each).

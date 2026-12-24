@@ -22,6 +22,8 @@ struct StationInfo {
   double support = kNone;     // sightings
   double seen_s = kNone;      // s since last seen; NaN: not seen
   double distance_m = kNone;
+  int heard = 0;        // LHSync QPro: the channel the rotor check heard at its place; 0: not yet
+  double heard_by = 0;  // by how much over the next rotor (0.05 and over: clearly)
 };
 
 struct Candidate {
@@ -61,6 +63,7 @@ struct StatusModel {
   std::vector<StationInfo> stations;
 
   bool has_alignment = false, locked = false, paused = false;
+  bool align_locked = false;  // LHSync QPro: the alignment lock is on
   double yaw_deg = kNone, median_deg = kNone, sightings = kNone, since_s = kNone, settling_cm = kNone;
   std::vector<double> t_m;  // offset, m
 

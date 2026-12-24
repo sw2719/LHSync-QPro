@@ -18,8 +18,9 @@ namespace {
 const Color kWhite = Rgb(0xFFFFFF), kSecondary = Rgb(0xCCCCCC), kTertiary = Rgb(0x9A9A9A);
 
 void CheckHeader(const RecordingCanvas &rc, int tab) {
-  CHECK(FindTextAt(rc, "LHSync", 56, 72));
-  CHECK(FindTextAt(rc, "LHSync", 56, 72)->type == Type::Title);
+  CHECK(FindTextAt(rc, "LHSync QPro", 56, 72));  // LHSync QPro
+  REQUIRE(FindTextAt(rc, "LHSync QPro", 56, 72));
+  CHECK(FindTextAt(rc, "LHSync QPro", 56, 72)->type == Type::Title);
   const DrawOp *v = FindTextAt(rc, "2.0.0", 1224, 72);
   REQUIRE(v);
   CHECK(v->align == Align::Right);
@@ -77,8 +78,8 @@ TEST_CASE("status, aligned: rectangles and baselines of the mock") {
   CHECK(disc->color == Rgb(0x6CCB5F));
   REQUIRE(FindTextAt(rc, "Aligned", 132, 186));
   CHECK(FindTextAt(rc, "Aligned", 132, 186)->type == Type::StateTitle);
-  REQUIRE(FindTextAt(rc, "Median error 0.14°", 132, 216));
-  CHECK(FindTextAt(rc, "Median error 0.14°", 132, 216)->color == kSecondary);
+  REQUIRE(FindTextAt(rc, "Median error 0.14°, good", 132, 216));
+  CHECK(FindTextAt(rc, "Median error 0.14°, good", 132, 216)->color == kSecondary);
   const DrawOp *realign = FindRect(rc, DrawOp::StrokeRect, Rect{992.5f, 170.5f, 112, 43}, 6);
   REQUIRE(realign);
   CHECK(realign->color == Rgb(0x3A3A3A));
@@ -469,8 +470,8 @@ TEST_CASE("every preview sample renders without a missing string") {
   }
   // 15 states x 3 tabs, 8 message bars and one with several, dialog, headset open, monado, events, stations closed, 3
   // states of the controller relay row, the 2 reasons without a service and the one under Monado, the report row after
-  // a save, 17 states of the Modules tab.
-  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17);
+  // a save, 17 states of the Modules tab. LHSync QPro: Locked, a fair median, and 3 states x 3 tabs in Korean.
+  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17 + 2 + 9);
 }
 
 namespace {

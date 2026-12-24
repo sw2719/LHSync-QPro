@@ -6,7 +6,7 @@
 namespace lhsync {
 
 #ifndef LHSYNC_REPOSITORY
-#define LHSYNC_REPOSITORY "LHSync/LHSync"
+#define LHSYNC_REPOSITORY "sw2719/LHSync-QPro"  // LHSync QPro: its own releases
 #endif
 
 constexpr const char *kGitHubApi = "https://api.github.com";
