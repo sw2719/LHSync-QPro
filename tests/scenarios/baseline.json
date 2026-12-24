@@ -766,8 +766,8 @@
    "error_60s_deg": 0.046,
    "error_end_cm": 0.86,
    "error_end_deg": 0.08,
-   "off_10cm_s": 58.75,
-   "max_error_after_lock_cm": 1221.17,
+   "off_10cm_s": 62.85,
+   "max_error_after_lock_cm": 45.32,
    "state_end": "aligned",
    "frames": 27000,
    "spots": 17086
@@ -780,8 +780,8 @@
    "error_60s_deg": 0.048,
    "error_end_cm": 0.85,
    "error_end_deg": 0.082,
-   "off_10cm_s": 57.75,
-   "max_error_after_lock_cm": 1221.67,
+   "off_10cm_s": 61.85,
+   "max_error_after_lock_cm": 45.33,
    "state_end": "aligned",
    "frames": 33749,
    "spots": 6222
@@ -892,8 +892,8 @@
    "error_60s_deg": 0.042,
    "error_end_cm": 0.35,
    "error_end_deg": 0.044,
-   "off_10cm_s": 3.2,
-   "max_error_after_lock_cm": 10.68,
+   "off_10cm_s": 0,
+   "max_error_after_lock_cm": 9.68,
    "state_end": "aligned",
    "frames": 112501,
    "spots": 13503
