@@ -10,6 +10,9 @@ struct IDXGISurface;
 namespace lhsync {
 namespace ui {
 
+// LHSync QPro: the exe's RCDATA resources with Pretendard (cmake/LHSyncFonts.cmake).
+constexpr int kFontRegular = 201, kFontSemiBold = 202;
+
 // Drawing target of a window's client area. Page units map to device pixels by the scale given to Begin.
 class WindowTarget {
  public:

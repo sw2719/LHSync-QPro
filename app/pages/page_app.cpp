@@ -1,6 +1,7 @@
 #include "app/pages/page_app.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 
 #include "app/pages/page_util.h"
@@ -60,10 +61,10 @@ void BuildHeader(const PageModel &m, const UiState &ui, Canvas &measure, Scene &
   scene.Add<Label>(Scene::Fixed, measure, kMargin, kTitleBaseline, Str("app.title"), Type::Title, kText);
   scene.Add<Label>(Scene::Fixed, measure, kContentRight, kTitleBaseline, m.app_version, Type::Caption, kTextTertiary,
                    Align::Right);
-  // LHSync QPro: six tabs in kTabOrder, each after the one before by its measured width and a gap (the labels' widths
+  // LHSync QPro: eight tabs in kTabOrder, each after the one before by its measured width and a gap (the labels' widths
   // differ by language); the bar's actions are "tabv:<place>"
-  static const char *const kTabKeys[kTabCount] = {"tab.status", "tab.details", "tab.settings",
-                                                  "tab.modules", "tab.room", "tab.stats"};
+  static const char *const kTabKeys[kTabCount] = {"tab.status", "tab.details", "tab.settings", "tab.modules",
+                                                  "tab.room",   "tab.stats",   "tab.log",      "tab.about"};
   std::vector<std::string> labels;
   float xs[kTabCount];
   int selected = 0;
@@ -106,14 +107,36 @@ size_t NextChar(const std::string &s, size_t i) {
 
 }  // namespace
 
+// LHSync QPro: the Log tab's lines (the file read at most once a second) or the About tab's, wrapped for the card.
+void PageApp::PrepareText(const PageModel &m, Canvas &measure) {
+  if (ui.tab == kTabLog) {
+    using namespace std::chrono;
+    RefreshLog(m, ui, measure, log_, duration<double>(steady_clock::now().time_since_epoch()).count());
+  } else if (ui.tab == kTabAbout) {
+    float w = CardTextWidth(measure, AboutCardBox(800), false);
+    if (about_.empty() || about_lang_ != (int)CurrentLang() || about_width_ != w) {
+      about_ = AboutLines(measure, w);
+      about_lang_ = (int)CurrentLang();
+      about_width_ = w;
+    }
+  }
+}
+
 Scene PageApp::Build(const PageModel &m, Canvas &measure) {
   CurrentLang() = LanguageOf(m) == "ko" ? Lang::Ko : Lang::En;  // LHSync QPro
+  PrepareText(m, measure);
   for (int pass = 0; pass < 2; pass++) {
     Scene scene;
     scene.scroll.viewport = Rect{0, kScrollTop, kPageWidth, page_h - kScrollTop};
     scene.scroll.offset = ui.scroll[ui.tab];
     BuildHeader(m, ui, measure, scene);
     PageContext c{m, ui, measure, scene, ui.scroll[ui.tab], page_h};
+    // LHSync QPro: the text cards' lines, and how many fit (the wheel steps through them)
+    if (ui.tab == kTabLog || ui.tab == kTabAbout) {
+      c.lines = ui.tab == kTabLog ? &log_.lines : &about_;
+      text_n_ = (int)c.lines->size();
+      text_rows_ = CardRows(ui.tab == kTabLog ? LogCardBox(page_h) : AboutCardBox(page_h));
+    }
     float bottom = 0;
     switch (ui.tab) {
       case kTabStatus: bottom = BuildStatusPage(c); break;
@@ -121,6 +144,8 @@ Scene PageApp::Build(const PageModel &m, Canvas &measure) {
       case kTabSettings: bottom = BuildSettingsPage(c); break;
       case kTabRoom: bottom = BuildRoomPage(c); break;    // LHSync QPro
       case kTabStats: bottom = BuildStatsPage(c); break;  // LHSync QPro
+      case kTabLog: bottom = BuildLogPage(c); break;      // LHSync QPro
+      case kTabAbout: bottom = BuildAboutPage(c); break;  // LHSync QPro
       default: bottom = BuildModulesPage(c); break;
     }
     BuildDialog(m, ui, measure, scene, page_h);
@@ -216,6 +241,15 @@ void PageApp::Wheel(const PageModel &m, Canvas &measure, float notches) {
     ui.room.zoom = std::max(0.3f, std::min(6.0f, ui.room.zoom * std::pow(1.15f, notches)));
     return;
   }
+  if (ui.tab == kTabLog || ui.tab == kTabAbout) {  // LHSync QPro: the text card, 3 lines a notch
+    Build(m, measure);
+    int last = std::max(0, text_n_ - text_rows_);
+    int &first = ui.tab == kTabLog ? ui.log_first : ui.about_first;
+    if (ui.tab == kTabLog && ui.log_follow) first = last;
+    first = std::max(0, std::min(last, first - (int)std::lround(notches * 3)));
+    if (ui.tab == kTabLog) ui.log_follow = first >= last;  // back at the newest line: it follows again
+    return;
+  }
   Scene scene = Build(m, measure);
   scene.scroll.Wheel(notches, kWheelStep);
   ui.scroll[ui.tab] = scene.scroll.offset;
@@ -309,6 +343,11 @@ std::vector<Command> PageApp::Activate(const std::string &a) {
     ui.room.pitch_deg = 89;
   } else if (a == "stats:last10" || a == "stats:all") {
     ui.stats_all = a == "stats:all";
+  } else if (a == "log:session" || a == "log:all") {
+    ui.log_all = a == "log:all";
+    ui.log_follow = true;
+  } else if (a == "log:follow") {
+    ui.log_follow = true;
   } else if (a == "expand:stations") {
     ui.stations_open = !ui.stations_open;
   } else if (a == "expand:events") {

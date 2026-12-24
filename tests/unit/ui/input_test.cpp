@@ -24,20 +24,25 @@ std::vector<Command> ClickAt(PageApp &app, const PageModel &m, float x, float y)
 TEST_CASE("tabs: a click on a label opens the tab") {
   PageModel m = Fixture("status_aligned.json");
   PageApp app;
-  // LHSync QPro: Status, Details, Room, Statistics, Settings, Modules (the mock's widths: at 56, 152, 254, 336, 478, 591)
+  // LHSync QPro: Status, Details, Room, Statistics, Log, Settings, Modules, About (the mock's widths: at 56, 152, 254,
+  // 336, 478, 550, 663, 775)
   CHECK(ClickAt(app, m, 170, 115).empty());
   CHECK(app.ui.tab == lhsync::pages::kTabDetails);
   ClickAt(app, m, 280, 120);
   CHECK(app.ui.tab == lhsync::pages::kTabRoom);
   ClickAt(app, m, 390, 110);
   CHECK(app.ui.tab == lhsync::pages::kTabStats);
-  ClickAt(app, m, 500, 118);
+  ClickAt(app, m, 490, 118);
+  CHECK(app.ui.tab == lhsync::pages::kTabLog);
+  ClickAt(app, m, 580, 118);
   CHECK(app.ui.tab == lhsync::pages::kTabSettings);
-  ClickAt(app, m, 620, 118);
+  ClickAt(app, m, 700, 118);
   CHECK(app.ui.tab == lhsync::pages::kTabModules);
+  ClickAt(app, m, 800, 118);
+  CHECK(app.ui.tab == lhsync::pages::kTabAbout);
   ClickAt(app, m, 80, 118);
   CHECK(app.ui.tab == 0);
-  ClickAt(app, m, 900, 118);  // between and beyond the labels: no tab
+  ClickAt(app, m, 1000, 118);  // between and beyond the labels: no tab
   CHECK(app.ui.tab == 0);
 }
 
@@ -447,4 +452,36 @@ TEST_CASE("history: a sample a second, events counted") {
   CHECK(m.history.refused == 2);
   CHECK(m.history.pose_breaks == 1);
   CHECK(m.history.locked == 1);
+}
+
+// LHSync QPro: the Log tab follows its newest line; the wheel scrolls up 3 lines a notch and stops following; back at the
+// end it follows again. The span buttons pick this session or the whole file.
+TEST_CASE("log: follow, scroll, span") {
+  PageModel m;
+  PageApp app;
+  for (auto &s : lhsync::pages::PreviewSamples("2.0.0"))
+    if (s.name == "log_all") {
+      m = s.model;
+      app.ui = s.ui;
+    }
+  REQUIRE(app.ui.tab == lhsync::pages::kTabLog);
+  RecordingCanvas rc = Rec();
+  app.Build(m, rc);
+  CHECK(app.ui.log_follow);
+  app.Wheel(m, rc, 1);
+  CHECK_FALSE(app.ui.log_follow);
+  int first = app.ui.log_first;
+  app.Wheel(m, rc, 1);
+  CHECK(app.ui.log_first == first - 3);
+  app.Wheel(m, rc, -100);
+  CHECK(app.ui.log_follow);
+  // the whole file has both sessions' lines, this session only the second's
+  app.Build(m, rc);
+  CHECK(rc.FindText("19:02:11") == nullptr);  // not drawn as HH:MM:SS in the whole file's view
+  auto c = ClickAt(app, m, 100, 754);  // This session
+  CHECK(c.empty());
+  CHECK_FALSE(app.ui.log_all);
+  Render(rc, app, m);
+  CHECK(rc.FindText("20:34:12") != nullptr);
+  CHECK(rc.FindText("19:05:40") == nullptr);
 }

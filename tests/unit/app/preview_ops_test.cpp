@@ -65,7 +65,8 @@ struct Extent {
 
 TEST_CASE("preview: draw calls with the recording canvas's measure") {
   std::vector<pages::Sample> samples = pages::PreviewSamples("2.0.0");
-  CHECK(samples.size() == 103);  // LHSync QPro: the Korean pages (9), status_locked, status_fair, Room (5), Statistics (4)
+  CHECK(samples.size() == 111);  // LHSync QPro: the Korean pages (9), status_locked, status_fair, Room (5), Statistics (4),
+                                 // Log (5), About (3)
   std::string all;
   size_t ops = 0;
   for (const pages::Sample &s : samples) {

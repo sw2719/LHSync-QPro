@@ -11,9 +11,21 @@
 namespace lhsync {
 namespace pages {
 
-// LHSync QPro: Room and Statistics after upstream's four; the tab bar shows them after Details (kTabOrder).
-enum Tab { kTabStatus = 0, kTabDetails = 1, kTabSettings = 2, kTabModules = 3, kTabRoom = 4, kTabStats = 5, kTabCount = 6 };
-constexpr int kTabOrder[kTabCount] = {kTabStatus, kTabDetails, kTabRoom, kTabStats, kTabSettings, kTabModules};
+// LHSync QPro: Room, Statistics, Log and About after upstream's four; the tab bar shows them in kTabOrder.
+enum Tab {
+  kTabStatus = 0, kTabDetails = 1, kTabSettings = 2, kTabModules = 3,
+  kTabRoom = 4, kTabStats = 5, kTabLog = 6, kTabAbout = 7, kTabCount = 8
+};
+constexpr int kTabOrder[kTabCount] = {kTabStatus, kTabDetails, kTabRoom,    kTabStats,
+                                      kTabLog,    kTabSettings, kTabModules, kTabAbout};
+
+// LHSync QPro: a line of the Log or About tab's text card, wrapped to the card's width.
+struct CardLine {
+  std::string prefix;  // the log's time; empty on a wrapped line's continuation
+  std::string text;
+  ui::Color color;
+  bool heading = false;  // About: a component's name (Body, in the accent colour)
+};
 
 // LHSync QPro: the Room tab's view: turned about the vertical (yaw) and down (pitch) around the room's centre.
 struct RoomView {
@@ -25,7 +37,7 @@ struct RoomView {
 
 struct UiState {
   int tab = kTabStatus;
-  float scroll[kTabCount] = {0, 0, 0, 0, 0, 0};
+  float scroll[kTabCount] = {0, 0, 0, 0, 0, 0, 0, 0};
   bool stations_open = true;
   bool events_open = false;
   bool headset_open = false;   // Settings: headset choice
@@ -43,6 +55,12 @@ struct UiState {
   bool dragging = false, drag_moved = false;
   float drag_x = 0, drag_y = 0, drag_yaw = 0, drag_pitch = 0;
   bool stats_all = false;      // Statistics: the whole session, else the last 10 minutes
+  // LHSync QPro: the Log and About tabs' text cards: the first line on screen; the log follows its newest line, and
+  // shows this session (from the last service.started) or the whole file. log_fixed: log_raw holds the lines (a
+  // sample), the file isn't read.
+  bool log_all = false, log_follow = true, log_fixed = false;
+  int log_first = 0, about_first = 0;
+  std::vector<std::string> log_raw;
 };
 
 // State block of the Status tab; also the tray tooltip (title).
@@ -66,6 +84,7 @@ struct PageContext {
   ui::Scene &scene;
   float scroll;   // offset subtracted from every content y
   float page_h;
+  const std::vector<CardLine> *lines = nullptr;  // LHSync QPro: the Log or About tab's text, wrapped
 };
 
 float BuildStatusPage(PageContext &c);
@@ -87,6 +106,35 @@ struct StationLabel {
 StationLabel StationLabelOf(const PageModel &m, const std::string &serial);
 void DrawStationLabel(ui::Canvas &cv, const StationLabel &l);
 float BuildStatsPage(PageContext &c);  // LHSync QPro
+float BuildLogPage(PageContext &c);    // LHSync QPro
+float BuildAboutPage(PageContext &c);  // LHSync QPro
+
+// LHSync QPro: the text cards' place on the page (Log: above its buttons; About: under its header card), and the
+// lines that fit in one.
+ui::Rect LogCardBox(float page_h);
+ui::Rect AboutCardBox(float page_h);
+int CardRows(const ui::Rect &card);
+float CardTextWidth(ui::Canvas &measure, const ui::Rect &card, bool prefix);
+
+// LHSync QPro: the log file as read (lhsync.log in the data folder: its last part, then what it gains, at most once a
+// second), and its lines wrapped for the card. Wrapping only adds the lines that came since, unless the width, the
+// language or the span changed.
+struct LogText {
+  std::string path;
+  long long size = 0;            // bytes read up to
+  double read_at = -1e9;
+  std::vector<std::string> raw;  // the file's lines
+  std::string partial;           // the end of a line still being written
+  size_t session = 0;            // raw index of the last service.started
+  size_t wrapped = 0, from = 0;  // raw lines wrapped; the first one shown
+  float width = 0;
+  int lang = -1;
+  bool all = false;
+  std::vector<CardLine> lines;
+};
+void RefreshLog(const PageModel &m, const UiState &ui, ui::Canvas &measure, LogText &log, double now_s);
+// The About tab's licence texts, wrapped to width.
+std::vector<CardLine> AboutLines(ui::Canvas &measure, float width);
 
 enum class Key { Left, Right, Home, End, Backspace, Delete, Enter, Escape };
 enum class Cursor { Arrow, Hand, IBeam };
@@ -118,6 +166,13 @@ class PageApp {
 
  private:
   std::vector<Command> Activate(const std::string &action);
+  // LHSync QPro: the Log and About tabs' wrapped text, and the lines last shown (wheel steps through them)
+  void PrepareText(const PageModel &m, ui::Canvas &measure);
+  LogText log_;
+  std::vector<CardLine> about_;
+  int about_lang_ = -1;
+  float about_width_ = 0;
+  int text_n_ = 0, text_rows_ = 1;
 };
 
 }  // namespace pages

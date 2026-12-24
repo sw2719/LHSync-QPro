@@ -41,6 +41,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(LHSyncCompiler)
 include(LHSyncTargets)
 include(LHSyncVersionInfo OPTIONAL)
+include(LHSyncFonts)  # LHSync QPro
 
 set(LHSYNC_GENERATED_DIR "${CMAKE_BINARY_DIR}/generated")
 configure_file("${CMAKE_CURRENT_SOURCE_DIR}/cmake/version.h.in"

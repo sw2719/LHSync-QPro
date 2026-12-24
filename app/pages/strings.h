@@ -293,6 +293,20 @@ inline constexpr StringEntry kStrings[] = {
   {"stats.now", "now"},
   {"setting.station_labels", "Base station labels"},
   {"setting.station_labels.description", "While no game is running, show each base station's channel and sightings next to it in VR."},
+  // LHSync QPro: Log and About tabs.
+  {"tab.log", "Log"},
+  {"tab.about", "About"},
+  {"log.session", "This session"},
+  {"log.all", "Whole file"},
+  {"log.follow", "Auto-scroll"},
+  {"log.none", "No log yet"},
+  {"log.no_service", "The log shows once the service answers."},
+  {"log.lines", "line {a}–{b} of {n}"},
+  {"about.pretendard", "The typeface. SIL Open Font License 1.1"},
+  {"about.openvr", "openvr_api.dll. BSD 3-Clause License"},
+  {"about.openhouse", "In the SteamVR driver: the layout of OpenHouse's room mapping. MIT License"},
+  {"about.frida", "In the headset part: frida-inject. wxWindows Library Licence 3.1"},
+  {"about.plutovg", "The page drawing on Linux. MIT License"},
 };
 // LHSync QPro: Korean. A code missing here shows in English.
 inline constexpr StringEntry kStringsKo[] = {
@@ -560,6 +574,19 @@ inline constexpr StringEntry kStringsKo[] = {
   {"stats.now", "방금"},
   {"setting.station_labels", "베이스 스테이션 라벨"},
   {"setting.station_labels.description", "게임이 실행 중이 아닐 때 VR에서 각 베이스 스테이션 옆에 채널과 관측 수를 보여 줍니다."},
+  {"tab.log", "로그"},
+  {"tab.about", "정보"},
+  {"log.session", "이번 세션"},
+  {"log.all", "전체 파일"},
+  {"log.follow", "자동 스크롤"},
+  {"log.none", "아직 로그가 없습니다"},
+  {"log.no_service", "서비스가 응답하면 로그가 보입니다."},
+  {"log.lines", "{a}–{b}줄 / 전체 {n}줄"},
+  {"about.pretendard", "서체. SIL Open Font License 1.1"},
+  {"about.openvr", "openvr_api.dll. BSD 3-Clause License"},
+  {"about.openhouse", "SteamVR 드라이버에 포함: OpenHouse 공간 매핑의 구조. MIT License"},
+  {"about.frida", "헤드셋 파트에 포함: frida-inject. wxWindows Library Licence 3.1"},
+  {"about.plutovg", "Linux의 화면 그리기. MIT License"},
 };
 // clang-format on
 

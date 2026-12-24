@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <d2d1.h>
 #include <dwrite.h>
+#include <dwrite_3.h>
 #include <dxgi.h>
 #include <wincodec.h>
 #include <wrl/client.h>
@@ -39,8 +40,44 @@ struct Factories {
   ComPtr<ID2D1StrokeStyle> round;
   const wchar_t *text_face = L"Segoe UI";
   const wchar_t *display_face = L"Segoe UI";
+  ComPtr<IDWriteFontCollection> fonts;  // LHSync QPro: Pretendard from the exe's resources; null: the system's
   bool ok = false;
 };
+
+// LHSync QPro: Pretendard Regular and SemiBold (kFontRegular, kFontSemiBold) from the exe's resources, for this process
+// only (nothing gets installed). DirectWrite has the SemiBold as weight 600 of the family "Pretendard". false: the
+// resources aren't there (a test exe) or DirectWrite is older than Windows 10 1703.
+bool LoadBundledFonts(Factories &x) {
+  ComPtr<IDWriteFactory5> f5;
+  if (FAILED(x.dwrite.As(&f5))) return false;
+  ComPtr<IDWriteInMemoryFontFileLoader> mem;
+  ComPtr<IDWriteFontSetBuilder1> b;
+  if (FAILED(f5->CreateInMemoryFontFileLoader(&mem)) || FAILED(f5->RegisterFontFileLoader(mem.Get())) ||
+      FAILED(f5->CreateFontSetBuilder(&b)))
+    return false;
+  int n = 0;
+  for (int id : {kFontRegular, kFontSemiBold}) {
+    HRSRC r = FindResourceW(nullptr, MAKEINTRESOURCEW(id), MAKEINTRESOURCEW(10));  // RT_RCDATA
+    HGLOBAL g = r ? LoadResource(nullptr, r) : nullptr;
+    const void *data = g ? LockResource(g) : nullptr;
+    ComPtr<IDWriteFontFile> file;
+    // The resource stays mapped for the process's life: no copy (a null owner would copy it).
+    if (data && SUCCEEDED(mem->CreateInMemoryFontFileReference(f5.Get(), data, SizeofResource(nullptr, r), f5.Get(),
+                                                               &file)) &&
+        SUCCEEDED(b->AddFontFile(file.Get())))
+      n++;
+  }
+  ComPtr<IDWriteFontSet> set;
+  ComPtr<IDWriteFontCollection1> coll;
+  if (n != 2 || FAILED(b->CreateFontSet(&set)) || FAILED(f5->CreateFontCollectionFromFontSet(set.Get(), &coll)))
+    return false;
+  UINT32 index = 0;
+  BOOL exists = FALSE;
+  if (FAILED(coll->FindFamilyName(L"Pretendard", &index, &exists)) || !exists) return false;
+  x.fonts = coll;
+  x.text_face = x.display_face = L"Pretendard";
+  return true;
+}
 
 bool HasFamily(IDWriteFactory *f, const wchar_t *name) {
   ComPtr<IDWriteFontCollection> fc;
@@ -68,6 +105,7 @@ Factories &F() {
     x.d2d->CreateStrokeStyle(sp, nullptr, 0, &x.round);
     if (HasFamily(x.dwrite.Get(), L"Segoe UI Variable Text")) x.text_face = L"Segoe UI Variable Text";
     if (HasFamily(x.dwrite.Get(), L"Segoe UI Variable Display")) x.display_face = L"Segoe UI Variable Display";
+    LoadBundledFonts(x);  // LHSync QPro
     x.ok = true;
     return x;
   }();
@@ -211,7 +249,7 @@ class D2DCanvas : public Canvas {
     if (!formats[i]) {
       const wchar_t *face = TypeDisplayFace(t) ? F().display_face : F().text_face;
       DWRITE_FONT_WEIGHT weight = TypeWeight(t) >= 600 ? DWRITE_FONT_WEIGHT_SEMI_BOLD : DWRITE_FONT_WEIGHT_NORMAL;
-      F().dwrite->CreateTextFormat(face, nullptr, weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
+      F().dwrite->CreateTextFormat(face, F().fonts.Get(), weight, DWRITE_FONT_STYLE_NORMAL, DWRITE_FONT_STRETCH_NORMAL,
                                    TypeSize(t), L"en-us", &formats[i]);
       if (formats[i]) formats[i]->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
     }

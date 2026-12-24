@@ -63,7 +63,7 @@ ZIP_TOP = "LHSync"
 ADB_FILES = ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt")
 ROOT_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "third_party/openvr/LICENSE", "third_party/openhouse/LICENSE",
               "third_party/openxr/LICENSE", "third_party/monado/LICENSE", "third_party/plutovg/LICENSE",
-              "third_party/plutovg/source/FTL.TXT")
+              "third_party/plutovg/source/FTL.TXT", "third_party/pretendard/LICENSE.txt")
 APP_LIB = "usr/share/lhsync/lhsync/bin/lib/"
 SDL2_SONAME = "libSDL2-2.0.so.0"
 SDL2_LICENSE = "SDL2-LICENSE.txt"

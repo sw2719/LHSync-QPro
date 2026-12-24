@@ -77,6 +77,20 @@ LHSync contains the third-party components below. Each component's license file 
 - Use: the page drawing on Linux (`ui/canvas_soft.cpp`); part of the app `lhsync`. The app `lhsync` is based in part on the work of the FreeType Team.
 - Files: `third_party/plutovg/include/plutovg.h` and every file of `third_party/plutovg/source/`, unchanged from the archive.
 
+## Pretendard
+
+- Source: https://github.com/orioncactus/pretendard, release `v1.3.9`
+- Version: 1.3.9
+- License: SIL Open Font License 1.1, Copyright (c) 2021, Kil Hyung-jin, with Reserved Font Name 'Pretendard'; built on Source (Copyright 2014-2021 Adobe), Inter (Copyright (c) 2016 The Inter Project Authors) and M PLUS 1 (Copyright 2021 The M+ FONTS Project Authors), with their Reserved Font Names (`third_party/pretendard/LICENSE.txt`)
+- Use: the typeface of the app's pages on Windows (LHSync QPro). `LHSync.exe` carries the two files as resources and loads them for itself only (`ui/canvas_d2d.cpp`); nothing is installed.
+- Files (SHA-256), unchanged from the release:
+
+| File | SHA-256 |
+|---|---|
+| `third_party/pretendard/Pretendard-Regular.otf` | `3ffbacde6ab8411f1d2db54bb9b1f0b3ee2a738932033722cf0388c06aed1c93` |
+| `third_party/pretendard/Pretendard-SemiBold.otf` | `c89bc43027dc7cde5726e96223376f8eec09302b2fc1f8147fd5b57cfc376118` |
+| `third_party/pretendard/LICENSE.txt` | `82e9c8a4b203261f10ddba1296422d64914ff3d4b7bd8a12896d03f0f088d70a` |
+
 ## Components fetched at build time
 
 The build downloads these files, checks each against the SHA-256 below and puts them into release files. They are not in the repository.

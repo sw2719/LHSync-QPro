@@ -103,7 +103,7 @@ inline bool NoCodesShown(const RecordingCanvas &rc) {
   for (auto &op : rc.ops()) {
     if (op.kind != DrawOp::Text) continue;
     for (const char *p : {"state.", "warning.", "row.", "button.", "value.", "setup.", "setting.", "details.",
-                          "station.", "tab.", "dialog.", "room.", "stats."})
+                          "station.", "tab.", "dialog.", "room.", "stats.", "log.", "about."})
       if (op.text.compare(0, strlen(p), p) == 0) return false;
   }
   return true;

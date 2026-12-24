@@ -1,6 +1,7 @@
 #include "app/pages/samples.h"
 
 #include <cmath>
+#include <cstdio>
 
 #include "app/pages/strings.h"
 #include "core/rig/registry.h"
@@ -102,6 +103,42 @@ void SampleHistory(PageModel &m) {
   for (const char *e : {"align.acquired", "align.locked", "head.pose_break", "align.unlocked", "align.acquired",
                         "align.locked", "align.candidate_refused", "head.pose_break"})
     m.history.AddEvent(e);
+}
+
+// LHSync QPro: a log of two sessions, the second still running.
+std::vector<std::string> SampleLog() {
+  std::vector<std::string> l;
+  auto add = [&](int h, int m, int s, const std::string &t) {
+    char b[24];
+    std::snprintf(b, sizeof b, "2026-12-24 %02d:%02d:%02d ", h, m, s);
+    l.push_back(b + t);
+  };
+  add(19, 2, 11, "service.started version=2.0.0 host=steamvr os=windows data_dir=%LOCALAPPDATA%\\LHSync");
+  add(19, 2, 12, "steamvr.tap_installed");
+  add(19, 2, 14, "link.connected id=43718136 model=\"Quest Pro\" address=<host>:47280 part=2.0.0");
+  add(19, 2, 15, "camera.frame_period cam=2 period_ms=66.667 grid=quest60");
+  add(19, 2, 31, "align.acquired yaw=125.31 t=[0.418 2.141 -1.286] support=88 tight=31");
+  add(19, 5, 40, "align.locked stations=3 held=1245/803/1460");
+  add(19, 48, 3, "link.ended id=43718136 reason=stopped hello=true frames=true");
+  add(19, 48, 3, "service.stopped");
+  add(20, 14, 52, "service.started version=2.0.0 host=steamvr os=windows data_dir=%LOCALAPPDATA%\\LHSync");
+  add(20, 14, 53, "steamvr.tap_installed");
+  add(20, 14, 55, "link.connected id=43718136 model=\"Quest Pro\" address=<host>:47280 part=2.0.0");
+  add(20, 14, 55, "link.front_cameras on=true");
+  add(20, 14, 56, "camera.frame_period cam=2 period_ms=66.667 grid=quest60");
+  add(20, 14, 56, "camera.frame_period cam=3 period_ms=66.667 grid=quest60");
+  add(20, 15, 9, "timing.estimate pose_delay_ms=11.8 frames=2400");
+  add(20, 15, 12, "align.seeded yaw=125.30 from=state.json");
+  add(20, 15, 18, "identity.ok stations=3");
+  for (int i = 0; i < 12; i++)
+    add(20, 16, 4 + 4 * i, "level.step tilt_deg=0." + std::to_string(10 + i % 5) + " sd_deg=0.04 stations=3");
+  add(20, 18, 40, "align.locked stations=3 held=1302/911/1534");
+  add(20, 31, 7, "head.pose_break gap_s=0.21 jump_cm=14");
+  add(20, 31, 7, "align.unlocked reason=pose_break");
+  add(20, 31, 9, "align.candidate_refused reason=held yaw=-54.70 support=21 current=6 apart_m=2.31 "
+                 "(every station holds the current fit: 1210/860/1402 sightings)");
+  add(20, 34, 12, "align.locked stations=3 held=1188/840/1377");
+  return l;
 }
 
 void SetLanguage(PageModel &m, const char *lang) {
@@ -320,6 +357,27 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
     s.ui.tab = kTabRoom;
     s.ui.room.yaw_deg = 20;
     s.ui.room.fitted = true;
+    out.push_back(std::move(s));
+  }
+  // LHSync QPro: the Log tab (this session, the whole file, scrolled up, nothing yet; Korean) and the About tab
+  for (const char *name : {"log_session", "log_all", "log_scrolled", "log_empty", "ko_log_session", "about",
+                           "about_scrolled", "ko_about"}) {
+    Sample s;
+    s.name = name;
+    std::string n = name;
+    s.model = SampleModel("aligned", app_version);
+    if (n.compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
+    bool about = n.find("about") != std::string::npos;
+    s.ui.tab = about ? kTabAbout : kTabLog;
+    s.ui.log_fixed = true;
+    if (n != "log_empty") s.ui.log_raw = SampleLog();
+    s.ui.log_all = n == "log_all";
+    if (n == "log_scrolled") {
+      s.ui.log_all = true;
+      s.ui.log_follow = false;
+      s.ui.log_first = 2;
+    }
+    if (n == "about_scrolled") s.ui.about_first = 60;
     out.push_back(std::move(s));
   }
   for (const char *name : {"stats_session", "stats_session_all", "stats_empty", "ko_stats_session"}) {
