@@ -116,6 +116,15 @@ StatusModel ParseStatus(const JVal &msg) {
         si.heard_by = Has(N(&e, "heard_by")) ? N(&e, "heard_by") : 0;
         s.stations.push_back(si);
       }
+  if (const JVal *ls = msg.get("lights"))  // LHSync QPro: [x, y, z, sightings]
+    if (ls->t == JVal::Arr)
+      for (auto &e : ls->a) {
+        if (e.t != JVal::Arr || e.a.size() < 4) continue;
+        LightInfo li;
+        for (int i = 0; i < 3; i++) li.p[i] = (float)e.a[(size_t)i].num(0);
+        li.n = (int)e.a[3].num(0);
+        s.lights.push_back(li);
+      }
 
   const JVal *al = Obj(msg, "alignment");
   s.has_alignment = B(al, "has", false);

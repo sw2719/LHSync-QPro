@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "core/math/vec.h"
+#include "core/engine/light_map.h"
 #include "core/room/station_snapshot.h"
 
 namespace lhsync {
@@ -56,6 +57,7 @@ struct EngineStatus {
   int tracked_devices = 0;  // lighthouse controllers and trackers with a pose in the last 2 s
   int worn_near_head = 0;   // of them, within 1 m of the head
   std::vector<StationStatus> stations;
+  std::vector<MappedLight> lights;  // LHSync QPro: bright spots no base station explains (LightMap), headset space
 
   // Alignment.
   bool has = false;        // an alignment exists; lighthouse devices are placed with it

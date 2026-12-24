@@ -148,6 +148,12 @@ struct Overlay::Impl {
       Pose(pose[d].mDeviceToAbsoluteTracking, s.pose);
       r.stations.push_back(s);
     }
+    {  // LHSync QPro: raw tracking space to standing space, for the engine's lights
+      vr::HmdMatrix34_t m = vr::VRSystem()->GetRawZeroPoseToStandingAbsoluteTrackingPose();
+      r.raw_ok = true;
+      for (int i = 0; i < 3; i++)
+        for (int j = 0; j < 4; j++) r.raw[i * 4 + j] = m.m[i][j];
+    }
     vr::HmdQuad_t q;
     if (vr::VRChaperone() && vr::VRChaperone()->GetPlayAreaRect(&q)) {
       r.play_ok = true;

@@ -34,7 +34,7 @@ int Usage() {
   fprintf(stderr,
           "usage: lhsync_replay <recording> [--legacy-calib <file>] [--dir <folder>] [--out <file>] [--xf <file>]\n"
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
-          "                     [--learn-timing] [--no-lock] [--front]\n"
+          "                     [--learn-timing] [--no-lock] [--front] [--lights <file>]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
@@ -412,7 +412,7 @@ bool ScanMeta(FILE *f, JVal &meta) {
 
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--list-headsets") == 0) return ListHeadsets();
-  std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp;
+  std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp, lightsp;
   bool gravity = false, learn_timing = false, no_lock = false, front = false;
   double start = 0, stop = INFINITY;
   for (int i = 1; i < argc; i++) {
@@ -429,6 +429,7 @@ int main(int argc, char **argv) {
     else if (a == "--learn-timing") learn_timing = true;
     else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
     else if (a == "--front") front = true;      // LHSync QPro: the front cameras' G lines are used
+    else if (a == "--lights" && i + 1 < argc) lightsp = argv[++i];  // LHSync QPro: the light map at the end
     else if (a == "--start" && i + 1 < argc) start = atof(argv[++i]);
     else if (a == "--stop" && i + 1 < argc) stop = atof(argv[++i]);
     else if (a.size() > 2 && a.compare(0, 2, "--") == 0) return Usage();
@@ -523,6 +524,12 @@ int main(int argc, char **argv) {
   sink.OnEvent({r.tnow, "replay.done", {FInt("lines", nl), FNum("recording_s", r.tnow - r.t0, 0),
                                         FNum("pose_delay_ms", st.pose_delay_ms, 1), FBool("delay_learned", st.delay_learned)}});
   sink.Line(Fmt("%.3f ", r.tnow) + engine.SpotSummary());
+  if (!lightsp.empty()) {  // LHSync QPro: one "x y z sightings rms" line per light, headset space
+    if (FILE *lf = fopen(lightsp.c_str(), "w")) {
+      for (const MappedLight &l : st.lights) fprintf(lf, "%.3f %.3f %.3f %d %.4f\n", l.p.x, l.p.y, l.p.z, l.n, l.rms);
+      fclose(lf);
+    }
+  }
   engine.SetRecorder(nullptr);
   recorder.Close();
   if (metrics && !metrics->Write(metricsp, r.t0, r.tnow)) fprintf(stderr, "cannot write %s\n", metricsp.c_str());

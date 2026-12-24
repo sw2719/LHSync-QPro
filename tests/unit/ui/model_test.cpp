@@ -274,3 +274,12 @@ TEST_CASE("modules: the Quest Pro's part and the other Quests' part") {
       CHECK(m.replaces == std::vector<std::string>{"questlhsync"});
     }
 }
+
+// LHSync QPro: the status message's light map.
+TEST_CASE("status: the light map's lights") {
+  PageModel m;
+  REQUIRE(m.ApplyMessage(R"({"type":"status","t":1,"state":"aligned","lights":[[0.5,0.33,-0.18,8180],[1,2,3]]})"));
+  REQUIRE(m.status.lights.size() == 1);  // a light without its sightings is skipped
+  CHECK(m.status.lights[0].p[1] == doctest::Approx(0.33f));
+  CHECK(m.status.lights[0].n == 8180);
+}

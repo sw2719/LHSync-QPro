@@ -29,6 +29,8 @@ constexpr Color kPanel = Rgb(0x323232);
 constexpr Color kStationBody = Rgb(0x3A3F4A);
 constexpr Color kHeadBody = Rgb(0x8A8F99);
 constexpr Color kNotSeen = Rgb(0x8A8A8A);
+constexpr Color kLight = Rgb(0xFF9F43);
+constexpr float kBelowFloor = -0.1f;  // m, a light this far under the floor isn't drawn
 
 struct V {
   float x = 0, y = 0, z = 0;
@@ -95,6 +97,11 @@ struct RoomData {
   RoomModel room;
   std::vector<StationInfo> stations;
   bool aligned = false;
+  struct L {
+    V p;
+    int n;
+  };
+  std::vector<L> lights;  // standing space
 };
 
 const StationInfo *StatusOf(const RoomData &m, const std::string &serial) {
@@ -133,6 +140,13 @@ class RoomCanvas : public Widget {
     m_.room = m.room;
     m_.stations = m.status.stations;
     m_.aligned = m.status.has_alignment;
+    if (view.lights && m.room.raw_ok)  // the light map's lights, raw tracking space to standing space
+      for (const LightInfo &l : m.status.lights) {
+        const float *r = m.room.raw;
+        V p{r[0] * l.p[0] + r[1] * l.p[1] + r[2] * l.p[2] + r[3], r[4] * l.p[0] + r[5] * l.p[1] + r[6] * l.p[2] + r[7],
+            r[8] * l.p[0] + r[9] * l.p[1] + r[10] * l.p[2] + r[11]};
+        if (p.y >= kBelowFloor) m_.lights.push_back({p, l.n});
+      }
     box = box_;
     action = "room:view";
     play_ = m.room.play_ok && m_.aligned;
@@ -303,6 +317,12 @@ class RoomCanvas : public Widget {
                          cv.Text(sx, sy - rr - 14, name, Type::Caption, sel ? kText : kTextSecondary, Align::Center);
                        }});
     }
+    for (const RoomData::L &l : m_.lights) {  // the light map's lights: dots, larger the more seen
+      float sx, sy, d;
+      if (!cam_.Project(l.p, sx, sy, d)) continue;
+      float r = std::max(2.5f, std::min(7.0f, cam_.Scale(d) * 0.012f * (1 + std::log10((float)std::max(1, l.n)) / 2)));
+      items.push_back({d, [=, &cv] { cv.FillCircle(sx, sy, r, Alpha(kLight, 0.85f)); }});
+    }
     if (m_.room.head_ok) {
       V at = At(m_.room.head);
       const float *r = m_.room.head.r;
@@ -347,6 +367,7 @@ class RoomCanvas : public Widget {
     key(kSuccess, "room.seen_now");
     key(kCaution, "room.seen_earlier");
     key(kNotSeen, "room.not_seen");
+    if (!m_.lights.empty()) key(kLight, "room.light");
     if (play_) key(kAccent, "room.play_area");
   }
 
@@ -396,9 +417,11 @@ class RoomCanvas : public Widget {
       }
       row(Str("room.channel"), ch, chc);
     } else {
-      cv.FillRect(Rect{px, py, pw, aligned ? 90.0f : 120.0f}, 8, kPanel);
+      bool lights = view_.lights;
+      cv.FillRect(Rect{px, py, pw, (aligned ? 90.0f : 120.0f) + (lights ? 30.0f : 0.0f)}, 8, kPanel);
       ry = py + 34;
       row(Str("room.stations"), Fmt("%d", (int)m_.room.stations.size()), kText);
+      if (lights) row(Str("room.lights_n"), Fmt("%d", (int)m_.lights.size()), kText);
       cv.Text(px + 20, ry + 4, Str("room.pick"), Type::Caption, kTextTertiary, Align::Left);
       if (!aligned) cv.Text(px + 20, ry + 34, Str("room.not_aligned"), Type::Caption, kCaution, Align::Left);
     }
@@ -475,10 +498,13 @@ float BuildRoomPage(PageContext &c) {
   Rect view{kMargin, kContentTop - c.scroll, kContentRight - kMargin, by - 16 - kContentTop};
   sc.Add<RoomCanvas>(Scene::Content, c.m, c.ui.room, view);
   float x = kMargin;
-  for (auto &b : {std::make_pair("room.reset_view", "room:reset"), std::make_pair("room.top_view", "room:top")}) {
+  for (auto &b : {std::make_pair("room.reset_view", "room:reset"), std::make_pair("room.top_view", "room:top"),
+                  std::make_pair("room.lights", "room:lights")}) {
     std::string t = Str(b.first);
     float w = ButtonWidth(c.measure, t);
-    sc.Add<Button>(Scene::Content, Rect{x, by - c.scroll, w, kButtonHeight}, t, Button::OnPage, b.second);
+    bool on = std::string(b.second) == "room:lights" && c.ui.room.lights;
+    sc.Add<Button>(Scene::Content, Rect{x, by - c.scroll, w, kButtonHeight}, t, on ? Button::Accent : Button::OnPage,
+                   b.second);
     x += w + kControlGap;
   }
   sc.Add<Label>(Scene::Content, c.measure, kContentRight, by + kButtonBaseline - c.scroll, Str("room.hint"),

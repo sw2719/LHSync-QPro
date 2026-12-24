@@ -26,6 +26,12 @@ struct StationInfo {
   double heard_by = 0;  // by how much over the next rotor (0.05 and over: clearly)
 };
 
+// LHSync QPro: a bright spot no base station explains (the engine's light map), headset space.
+struct LightInfo {
+  float p[3] = {0, 0, 0};
+  int n = 0;  // sightings
+};
+
 struct Candidate {
   std::string model, id, address;
 };
@@ -61,6 +67,7 @@ struct StatusModel {
   int stations_listed = -1, tracked_devices = -1, worn_near_head = -1;
 
   std::vector<StationInfo> stations;
+  std::vector<LightInfo> lights;  // LHSync QPro: the light map
 
   bool has_alignment = false, locked = false, paused = false;
   bool align_locked = false;  // LHSync QPro: the alignment lock is on
@@ -110,6 +117,9 @@ struct RoomModel {
   std::vector<RoomStation> stations;
   bool play_ok = false;
   float play[4][3] = {};  // SteamVR's play area: its corners on the floor
+  // SteamVR's raw tracking space (the headset space the engine's lights are in) to its standing space: row-major 3 x 4
+  bool raw_ok = false;
+  float raw[12] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0};
 };
 
 // LHSync QPro: this session as the app saw it: the status once a second, and the events counted.

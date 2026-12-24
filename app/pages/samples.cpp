@@ -74,6 +74,7 @@ RoomModel SampleRoom() {
   r.stations.push_back({"LHB-1A2B3C4D", Facing(-1.1f, 2.21f, -1.45f, 0.2f, 1.0f, 0.3f)});
   r.stations.push_back({"LHB-5E6F7A8B", Facing(1.15f, 1.87f, 0.1f, -0.2f, 1.0f, 0.2f)});
   r.stations.push_back({"LHB-9C0D1E2F", Facing(-1.1f, 2.19f, 1.45f, 0.2f, 1.0f, 0.0f)});
+  r.raw_ok = true;  // raw tracking space = standing space
   r.play_ok = true;
   const float c[4][3] = {{-1.2f, 0, -1.5f}, {1.2f, 0, -1.5f}, {1.2f, 0, 1.5f}, {-1.2f, 0, 1.5f}};
   for (int k = 0; k < 4; k++)
@@ -348,6 +349,11 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
     std::string n = name;
     s.model = SampleModel(n == "room_acquiring" ? "acquiring" : "aligned", app_version);
     if (n != "room_no_vr") s.model.room = SampleRoom();
+    // the light map: the ceiling light, two monitors on the desk, a lamp by the bed, a window
+    for (auto l : std::vector<LightInfo>{{{0.0f, 2.4f, 0.0f}, 5200}, {{1.05f, 1.0f, -0.55f}, 2100},
+                                         {{1.05f, 1.0f, -0.05f}, 1800}, {{-1.0f, 0.6f, -1.3f}, 420},
+                                         {{-1.2f, 1.5f, 0.6f}, 90}})
+      s.model.status.lights.push_back(l);
     if (n.find("selected") != std::string::npos) s.ui.room.selected = "LHB-1A2B3C4D";
     if (n.compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
     if (s.model.status.stations.size() >= 2) {

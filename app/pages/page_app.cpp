@@ -337,8 +337,12 @@ std::vector<Command> PageApp::Activate(const std::string &a) {
     ui.room.selected.clear();
   } else if (a == "room:reset") {
     std::string sel = ui.room.selected;
+    bool lights = ui.room.lights;
     ui.room = RoomView{};
     ui.room.selected = sel;
+    ui.room.lights = lights;
+  } else if (a == "room:lights") {
+    ui.room.lights = !ui.room.lights;
   } else if (a == "room:top") {
     ui.room.pitch_deg = 89;
   } else if (a == "stats:last10" || a == "stats:all") {

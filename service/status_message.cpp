@@ -85,6 +85,11 @@ std::string StatusJson(const StatusInput &in, bool for_file) {
   }
   w.EndArray();
 
+  // LHSync QPro: the light map, headset space: [x, y, z, sightings]
+  w.Key("lights").BeginArray();
+  for (const MappedLight &ml : e.lights) w.BeginArray().Num(ml.p.x).Num(ml.p.y).Num(ml.p.z).Int(ml.n).EndArray();
+  w.EndArray();
+
   w.Key("alignment").BeginObject();
   w.Key("has").Bool(e.has).Key("locked").Bool(e.locked).Key("paused").Bool(e.paused).Key("yaw_deg").Num(e.yaw_deg);
   w.Key("align_locked").Bool(e.align_locked);  // LHSync QPro: the alignment lock is on

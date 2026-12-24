@@ -240,9 +240,12 @@ void EngineCore::Use(const Shot &f) {
   if (have_lag && w <= kWmax && rig_.Pose(cam, Rc, tc)) solver_.AddFrame(t, hg, cam, p + R * tc, R * Rc);
   for (const Spot &b : bl) {
     int x10 = b.x10, y10 = b.y10, npx = b.npx;
-    if (npx > traits_.blob_px_max) { spots_.big++; continue; }
     V3 o, d, o1, d1, o2, d2;
-    if (!rig_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 - 0.5, o, d)) { spots_.other++; continue; }
+    bool ray = rig_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 - 0.5, o, d);
+    // LHSync QPro: bright and large spots (lamps, windows) to the light map, which keeps those no station explains
+    if (ray && w <= kWmax && (npx > traits_.blob_px_max || b.peak >= kBright)) light_map_.Add(t, p + R * o, R * d);
+    if (npx > traits_.blob_px_max) { spots_.big++; continue; }
+    if (!ray) { spots_.other++; continue; }
     double sr = 0;
     if (rig_.Ray(cam, x10 / 10.0 + 0.5, y10 / 10.0 - 0.5, o1, d1) &&
         rig_.Ray(cam, x10 / 10.0 - 0.5, y10 / 10.0 + 0.5, o2, d2))

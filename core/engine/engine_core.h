@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include "core/engine/light_map.h"
 #include "core/math/mat.h"
 #include "core/math/quat.h"
 #include "core/math/vec.h"
@@ -117,6 +118,7 @@ class EngineCore {
       double heard_by = 0;  // by how much over the next rotor
     };
     std::vector<St> st;
+    std::vector<MappedLight> lights;  // LHSync QPro: the light map's lights, headset space
   };
   Status GetStatus(double now);
   // The camera spots so far and what became of them.
@@ -176,6 +178,7 @@ class EngineCore {
   ReferenceFrame frame_;
   void FrameChanged(const ReferenceFrame::Change &c);
   Solver solver_;
+  LightMap light_map_;  // LHSync QPro: the bright spots no base station explains, for the Room page
   PoseTiming timing_;
   std::atomic<double> pose_delay_{kPoseDelayDefault};
   std::atomic<bool> timing_learned_{false};

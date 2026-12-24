@@ -291,6 +291,7 @@ EngineStatus Engine::GetStatus(double now) {
     ss.heard_by = e.heard_by;
     s.stations.push_back(ss);
   }
+  s.lights = st.lights;  // LHSync QPro
 
   s.has = st.has_x;
   s.locked = st.locked;
@@ -964,6 +965,7 @@ bool EngineCore::CarryJump(const PoseBreak &pb) {
   V3 tj = pb.pb - Ry(yaw) * pa;
   solver_.Carry(pb.t, yaw, tj);
   DropBefore(pb.t);
+  light_map_.Carry(yaw, tj);  // LHSync QPro
   if (have_applied_) {
     V3 tt = Ry(yaw) * V3{applied_[1], applied_[2], applied_[3]} + tj;
     applied_ = X4{applied_[0] + yaw, tt.x, tt.y, tt.z};
@@ -993,6 +995,7 @@ Transform EngineCore::TickStep(double now) {
       PoseBreak pb = poses_.last_break();
       solver_.PoseBreak(pb.t);
       DropBefore(pb.t);
+      light_map_.Clear();  // LHSync QPro: the headset space may have moved
       emit_("head.pose_break", {FNum("gap_s", pb.gap_s, 2), FNum("jump_cm", pb.dist_m * 100, 0),
                                 FNum("turn_deg", pb.deg, 1), FBool("carried", false)});
     }
@@ -1134,6 +1137,18 @@ Transform EngineCore::TickStep(double now) {
     {
       std::lock_guard<std::mutex> g(st_m_);
       last_st_ = st;
+    }
+    // LHSync QPro: the light map knows the base stations' places while the alignment is locked; else it adds nothing
+    {
+      std::vector<V3> hs;
+      if (locked_) {
+        std::vector<std::string> keys;
+        std::vector<V3> S, Z;
+        solver_.Stations(keys, S, Z);
+        X4 x = solver_.x();
+        for (const V3 &p : S) hs.push_back(Ry(x[0]) * p + V3{x[1], x[2], x[3]});
+      }
+      light_map_.SetStations(hs);
     }
     // Locked: align.station_fit and align.fit_report every 300 s and when the lock ends.
     auto fit_line = [&](const char *what) {
@@ -1375,6 +1390,7 @@ EngineCore::Status EngineCore::GetStatus(double now) {
     if (s.has_x && hh) e.dist = norm(Ry(s.x[0]) * S[i] + V3{s.x[1], s.x[2], s.x[3]} - head);
     s.st.push_back(e);
   }
+  s.lights = light_map_.Lights();  // LHSync QPro
   return s;
 }
 

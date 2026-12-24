@@ -32,6 +32,7 @@ struct RoomView {
   float yaw_deg = 0, pitch_deg = 35;
   float zoom = 1;          // > 1: nearer
   bool fitted = false;     // yaw set from the head's facing once
+  bool lights = true;      // the light map's lights shown
   std::string selected;    // the base station picked (serial); empty: none
 };
 
