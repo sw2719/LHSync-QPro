@@ -38,6 +38,7 @@ The PC side needs no code when the headset part sends its calibration as `lhsync
 | `id` | the folder's name, `[a-z][a-z0-9_]*` |
 | `version` | the headset part's version, as it reports it in `part=`; a built-in module takes LHSync's |
 | `name`, `note` | optional: the Modules tab's title (default: the model names) and one line under it (120 bytes at most) |
+| `notes` | optional (LHSync QPro): the note in other languages, by language code, e.g. `{"ko": "..."}`; same limits |
 | `author` | optional; read, not shown |
 | `models[].name` | model name, as the hello reports it |
 | `models[].codenames` | prefixes of the headset's `ro.product.device` |

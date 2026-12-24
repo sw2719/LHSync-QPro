@@ -62,6 +62,7 @@ TEST_CASE("modules: fields of a manifest") {
   CHECK(m.version == "0.3.1");
   CHECK(m.author == "someone");
   CHECK(m.note == "Needs root.");
+  CHECK(m.NoteIn("ko") == "Needs root.");
   REQUIRE(m.models.size() == 2);
   CHECK(m.models[1].name == "Example Two");
   CHECK(m.models[1].codenames == std::vector<std::string>{"extwo", "ex2"});
@@ -85,6 +86,18 @@ TEST_CASE("modules: fields of a manifest") {
   CHECK(error == "headset.json does not parse at line 3");
   CHECK_FALSE(ParseModule("[1, 2]", bad, &error));
   CHECK(error == "headset.json holds no object");
+}
+
+TEST_CASE("modules: the note in another language (LHSync QPro)") {
+  Module m = Parsed(With("\"note\": \"Needs root.\",", "\"note\": \"Needs root.\", \"notes\": {\"ko\": \"루팅 필요\"},"));
+  CHECK(m.NoteIn("ko") == "루팅 필요");
+  CHECK(m.NoteIn("en") == "Needs root.");
+  const std::vector<std::string> none;
+  CHECK(ModuleFaultOf(m, "example", none).empty());
+  CHECK(ModuleFaultOf(Parsed(With("\"note\": \"Needs root.\",", "\"notes\": {\"ko\": \"" + std::string(121, 'n') + "\"},")),
+                      "example", none) == "notes.ko has over 120 bytes");
+  CHECK(ModuleFaultOf(Parsed(With("\"note\": \"Needs root.\",", "\"notes\": {\"ko\": \"a\\nb\"},")), "example", none) ==
+        "notes.ko holds a line break");
 }
 
 TEST_CASE("modules: the built-in list takes the given version") {

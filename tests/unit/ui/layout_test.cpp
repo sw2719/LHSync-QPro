@@ -479,8 +479,8 @@ TEST_CASE("every preview sample renders without a missing string") {
   // 15 states x 3 tabs, 8 message bars and one with several, dialog, headset open, monado, events, stations closed, 3
   // states of the controller relay row, the 2 reasons without a service and the one under Monado, the report row after
   // a save, 17 states of the Modules tab. LHSync QPro: Locked, a fair median, 3 states x 3 tabs in Korean, 5 of the
-  // Room tab, 4 of the Statistics tab, 5 of the Log tab and 3 of the About tab.
-  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17 + 2 + 9 + 5 + 4 + 5 + 3);
+  // Room tab, 4 of the Statistics tab, 5 of the Log tab, 3 of the About tab and the Modules tab in Korean.
+  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17 + 2 + 9 + 5 + 4 + 5 + 3 + 1);
 }
 
 namespace {

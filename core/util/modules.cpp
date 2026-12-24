@@ -94,6 +94,11 @@ std::string Module::Title() const {
   return s.empty() ? id : s;
 }
 
+const std::string &Module::NoteIn(const std::string &lang) const {
+  auto it = notes.find(lang);
+  return it != notes.end() && !it->second.empty() ? it->second : note;
+}
+
 bool ParseModule(const std::string &json, Module &out, std::string *error) {
   JVal v;
   int line = 0;
@@ -111,6 +116,9 @@ bool ParseModule(const std::string &json, Module &out, std::string *error) {
   m.version = Str(v.get("version"));
   m.author = Str(v.get("author"));
   m.note = Str(v.get("note"));
+  if (const JVal *n = v.get("notes"); n && n->t == JVal::Obj)  // LHSync QPro
+    for (const auto &kv : n->o)
+      if (kv.second.t == JVal::Str) m.notes[kv.first] = kv.second.s;
   if (const JVal *o = v.get("order")) m.order = (int)o->num(0);  // LHSync QPro
   if (const JVal *models = v.get("models"); models && models->t == JVal::Arr)
     for (const JVal &e : models->a) {
@@ -156,6 +164,10 @@ std::string ModuleFaultOf(const Module &m, const std::string &folder, const std:
     if (mm.name.empty()) return "a model has no name";
   if (m.note.size() > kNoteBytes) return Fmt("note has over %d bytes", (int)kNoteBytes);
   if (m.note.find_first_of("\r\n") != std::string::npos) return "note holds a line break";
+  for (const auto &kv : m.notes) {
+    if (kv.second.size() > kNoteBytes) return Fmt("notes.%s has over %d bytes", kv.first.c_str(), (int)kNoteBytes);
+    if (kv.second.find_first_of("\r\n") != std::string::npos) return "notes." + kv.first + " holds a line break";
+  }
   if (m.method != "adb_root_module" && m.method != "ssh_script")
     return m.method.empty() ? std::string("headset.json has no install.method")
                             : "install.method \"" + m.method + "\" is not adb_root_module or ssh_script";

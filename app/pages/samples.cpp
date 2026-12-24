@@ -530,13 +530,14 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
     s.model.setup.install = StepState::Running;
     out.push_back(std::move(s));
   }
-  {
-    Sample s = modules("installed");
+  for (const char *name : {"installed", "ko_installed"}) {  // LHSync QPro: and in Korean (the module notes)
+    Sample s = modules(name);
     s.model.setup.devices.push_back(dev);
     s.model.setup.root = StepState::Done;
     s.model.setup.part_installed = app_version;
     s.model.setup.network = SetupModel::Network::Answers;
     s.model.setup.network_address = "192.168.1.50";
+    if (std::string(name).compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
     out.push_back(std::move(s));
   }
   {

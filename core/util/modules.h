@@ -1,6 +1,7 @@
 // Headset modules: the manifests (headset.json) built into LHSync and those of a modules folder.
 #pragma once
 #include <cstddef>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -23,6 +24,7 @@ struct Module {
   std::string dir;       // folder of install.file; built-in: set by the app (the install's headset-parts folder)
   std::vector<ModuleModel> models;
   std::string note;      // "note": one line the Modules tab shows under the module's name; empty when absent
+  std::map<std::string, std::string> notes;  // LHSync QPro: "notes": the note in another language ({"ko": "..."})
   int order = 0;         // LHSync QPro: "order": the Modules tab's rows go by it (lower first), then by title
   std::string method;                 // install.method: adb_root_module, ssh_script
   std::string file;                   // install.file
@@ -33,6 +35,8 @@ struct Module {
 
   // name; without one the model names joined by ", "; without models the id.
   std::string Title() const;
+  // LHSync QPro: the note in `lang` ("ko"), else note.
+  const std::string &NoteIn(const std::string &lang) const;
   // true for the methods the Modules tab runs: adb_root_module, ssh_script.
   bool Installable() const { return method == "adb_root_module" || method == "ssh_script"; }
 };

@@ -54,7 +54,7 @@ void ModuleRow(PageContext &c, float y, const Module &m, const RowState &st) {
   const float right = kContentRight - kRowRightPad;
   Rect box = RowBox(c, y);
   CardRow &r = c.scene.Add<CardRow>(Scene::Content, box, m.Title());
-  r.description = m.note;
+  r.description = m.NoteIn(CurrentLang() == Lang::Ko ? "ko" : "en");
   if (st.icon == StepState::Running || st.icon == StepState::Failed) {
     r.reserve_icon = true;
     c.scene.Add<StateIcon>(Scene::Content, st.icon == StepState::Running ? StateIcon::Progress : StateIcon::Caution,
@@ -242,7 +242,7 @@ float BuildModulesPage(PageContext &c) {
     } else if (m.method == "ssh_script") {
       Rect box = RowBox(c, y);
       CardRow &r = c.scene.Add<CardRow>(Scene::Content, box, m.Title());
-      r.description = m.note;
+      r.description = m.NoteIn(CurrentLang() == Lang::Ko ? "ko" : "en");
       r.has_icon = true;
       r.icon = Icon::Headset;
       std::string id = "ssh." + m.id;
