@@ -1,8 +1,10 @@
-/* CSID virtual-channel filters (Steam Frame, Valve's camss kernel). The upper cameras share one CSI-2 link: upper_left
- * on VC 0, upper_right on VC 1, one CSID taking it, its RDI0 and RDI1 feeding the two video nodes. Kernel 6.18 set RDI n
- * to VC n; kernel 7.2 sets every RDI to VC 0 ("media: qcom: camss: Fix RDI streaming for CSID GEN3"), so both nodes
- * deliver upper_left's image. cv_fix finds the RDIs that filter what a lower RDI filters and sets each to the VC of its
- * number, as 6.18 did. */
+/* CSID virtual-channel filters (Steam Frame, Valve's camss kernel). Kernel 6.18 set RDI n to VC n; kernel 7.2 sets every
+ * RDI to VC 0 ("media: qcom: camss: Fix RDI streaming for CSID GEN3"). The upper cameras reach the video nodes in two ways:
+ * - One CSI-2 link: upper_left on VC 0, upper_right on VC 1, one CSID taking it, its RDI0 and RDI1 feeding the two video
+ *   nodes. On 7.2 both nodes deliver upper_left's image. cv_fix finds the RDIs that filter what a lower RDI filters and
+ *   sets each to the VC of its number, as 6.18 did.
+ * - A link each, to RDI0 of a CSID lite each. RDI0 filters VC 0 on both kernels: nothing to set apart. The kernel gives no
+ *   access to the registers of a CSID lite (EINVAL). */
 #ifndef LHSYNC_HEADSETS_FRAME_CSID_VC_H
 #define LHSYNC_HEADSETS_FRAME_CSID_VC_H
 
@@ -51,6 +53,22 @@ static inline unsigned cv_watch(const unsigned cfg0[CV_NRDI]) {
       }
   }
   return m;
+}
+
+/* The CSID RDI that feeds a video node, from the node's name (/sys/class/video4linux/<node>/name): RDI n feeds
+ * "msm_vfe<vfe>_video<n>" (camss links the source pad of RDI n to line n of the VFE; line 3 can be the VFE's PIX line).
+ * -1 for any other name. */
+static inline int cv_node_rdi(const char *name) {
+  const char *s = name;
+  for (const char *p = "msm_vfe"; *p; p++, s++)
+    if (*s != *p) return -1;
+  if (*s < '0' || *s > '9') return -1;
+  while (*s >= '0' && *s <= '9') s++;
+  for (const char *p = "_video"; *p; p++, s++)
+    if (*s != *p) return -1;
+  if (*s < '0' || *s >= '0' + CV_NRDI) return -1;
+  int n = *s++ - '0';
+  return *s == 0 || (*s == '\n' && s[1] == 0) ? n : -1;
 }
 
 #endif

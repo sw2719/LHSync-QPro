@@ -60,3 +60,23 @@ TEST_CASE("csid vc: no change onto a VC another RDI filters") {
   CHECK(cv_fix(in, out) == 0);
   CHECK(out[1] == kRdi1);
 }
+
+TEST_CASE("csid vc: the RDI of a video node, from its name") {
+  // Upper cameras on one CSID: /dev/video6, /dev/video7. On a CSID lite each: /dev/video13, /dev/video9.
+  CHECK(cv_node_rdi("msm_vfe2_video0\n") == 0);
+  CHECK(cv_node_rdi("msm_vfe2_video1\n") == 1);
+  CHECK(cv_node_rdi("msm_vfe4_video0\n") == 0);
+  CHECK(cv_node_rdi("msm_vfe3_video0\n") == 0);
+  CHECK(cv_node_rdi("msm_vfe10_video3") == 3);
+}
+
+TEST_CASE("csid vc: no RDI from any other name") {
+  const char *const names[] = {"", "\n", "video0", "msm_vfe", "msm_vfe_video0", "msm_vfe2", "msm_vfe2_video",
+                               "msm_vfe2_rdi0", "msm_vfe2_pix", "msm_vfe2_video4", "msm_vfe2_video00", "msm_vfe2_video10",
+                               "msm_vfe2_video0x", "msm_vfe2_video-1", " msm_vfe2_video0", "MSM_VFE2_VIDEO0",
+                               "msm_vfe2_video0\njunk", "msm_vfe2_video0\n\n"};
+  for (const char *name : names) {
+    CAPTURE(name);
+    CHECK(cv_node_rdi(name) == -1);
+  }
+}
