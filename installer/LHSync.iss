@@ -1,12 +1,13 @@
-; LHSync installer for Windows (Inno Setup 6).
+; LHSync-QPro installer for Windows (Inno Setup 6). LHSync QPro: its own name and AppId, so it installs beside
+; upstream LHSync's setup entry; it takes over SteamVR's driver registration from it (CurStepChanged).
 ;
 ; Defines (ISCC /D<name>=<value>):
 ;   AppVersion   version of the release, the text of VERSION (required)
 ;   StageDir     stage folder of `tools/package.py stage` (required)
-;   OutputDir    folder that receives LHSync-Setup.exe (default: the folder of this script)
+;   OutputDir    folder that receives LHSync-QPro-Setup.exe (default: the folder of this script)
 ;   AppURL       address of the repository page (optional)
 ;
-; Per-user install to %LOCALAPPDATA%\Programs\LHSync:
+; Per-user install to %LOCALAPPDATA%\Programs\LHSync-QPro:
 ;   lhsync\          SteamVR driver folder, registered with vrpathreg adddriver
 ;   headset-parts\   every file of <StageDir>\headset-parts
 ;   adb\             adb.exe, AdbWinApi.dll, AdbWinUsbApi.dll, NOTICE.txt
@@ -23,11 +24,11 @@
 #endif
 
 [Setup]
-AppId={{1D1FB62A-D6FE-48FF-9BFB-66431BC26DE3}
-AppName=LHSync
+AppId={{EA80A3C5-18D5-471C-8CBA-5B6860B6D28E}
+AppName=LHSync-QPro
 AppVersion={#AppVersion}
-AppVerName=LHSync {#AppVersion}
-AppPublisher=CreoleVR
+AppVerName=LHSync-QPro {#AppVersion}
+AppPublisher=sw2719
 #ifdef AppURL
 AppPublisherURL={#AppURL}
 AppSupportURL={#AppURL}
@@ -36,12 +37,12 @@ AppUpdatesURL={#AppURL}/releases
 AppMutex=LHSync-app
 VersionInfoVersion={#AppVersion}
 VersionInfoProductVersion={#AppVersion}
-VersionInfoCompany=CreoleVR
-VersionInfoProductName=LHSync
-VersionInfoDescription=LHSync Setup
-VersionInfoOriginalFileName=LHSync-Setup.exe
+VersionInfoCompany=sw2719
+VersionInfoProductName=LHSync-QPro
+VersionInfoDescription=LHSync-QPro Setup
+VersionInfoOriginalFileName=LHSync-QPro-Setup.exe
 PrivilegesRequired=lowest
-DefaultDirName={localappdata}\Programs\LHSync
+DefaultDirName={localappdata}\Programs\LHSync-QPro
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 DisableReadyPage=no
@@ -50,12 +51,12 @@ ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0
 WizardStyle=modern
 OutputDir={#OutputDir}
-OutputBaseFilename=LHSync-Setup
+OutputBaseFilename=LHSync-QPro-Setup
 Compression=lzma2/max
 SolidCompression=yes
 CloseApplications=no
 RestartApplications=no
-UninstallDisplayName=LHSync
+UninstallDisplayName=LHSync-QPro
 UninstallDisplayIcon={app}\lhsync\bin\win64\LHSync.exe
 #if FileExists(AddBackslash(SourcePath) + "..\app\res\LHSync.ico")
 SetupIconFile=..\app\res\LHSync.ico
@@ -71,7 +72,7 @@ english.SteamVRRunning=SteamVR is running. Close SteamVR.
 english.VrPathRegNoStart=The command did not start:%n%1%nError %2: %3
 english.VrPathRegFailed=The command ended with exit code %2:%n%1
 english.RemoveData=Remove the settings, logs and recordings in %1
-english.UninstallTitle=Uninstall LHSync
+english.UninstallTitle=Uninstall LHSync-QPro
 
 [InstallDelete]
 ; The headset parts of the installed version are replaced by those of this version.
@@ -86,7 +87,7 @@ Source: "{#StageDir}\THIRD_PARTY_NOTICES.md"; DestDir: "{app}"; Flags: ignorever
 Source: "{#StageDir}\third_party\*"; DestDir: "{app}\third_party"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\LHSync"; Filename: "{app}\lhsync\bin\win64\LHSync.exe"; WorkingDir: "{app}\lhsync\bin\win64"
+Name: "{autoprograms}\LHSync-QPro"; Filename: "{app}\lhsync\bin\win64\LHSync.exe"; WorkingDir: "{app}\lhsync\bin\win64"
 
 [Run]
 Filename: "{app}\lhsync\bin\win64\LHSync.exe"; Parameters: "--modules"; Description: "{cm:SetUpHeadset}"; Flags: postinstall nowait skipifsilent
@@ -96,6 +97,8 @@ Filename: "{app}\lhsync\bin\win64\LHSync.exe"; Parameters: "--modules"; Descript
 
 const
   OldDriverDll = 'bin\win64\driver_questlhsync.dll';
+  // LHSync QPro: upstream LHSync's driver folder (or an earlier copy of this one elsewhere): never two loaded at once
+  OtherDriverDll = 'bin\win64\driver_lhsync.dll';
 
 var
   RemoveDataCheck: Boolean;
@@ -182,6 +185,7 @@ begin
   Old := TStringList.Create;
   try
     DriverFoldersWithFile(ReadVrPathFile(VrPathFile), OldDriverDll, Old);
+    DriverFoldersWithFile(ReadVrPathFile(VrPathFile), OtherDriverDll, Old);
     for I := 0 to Old.Count - 1 do
       if CompareText(Old[I], Own) <> 0 then
         RunVrPathReg(Exe, 'removedriver', Old[I]);

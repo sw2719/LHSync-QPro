@@ -251,7 +251,7 @@ class Zip(unittest.TestCase):
             with zipfile.ZipFile(os.path.join(t, "1.zip")) as z:
                 names = z.namelist()
                 self.assertEqual(names, sorted(names))
-                self.assertEqual(names, ["LHSync/LICENSE", "LHSync/adb/a.exe", "LHSync/lhsync/bin/win64/b.dll"])
+                self.assertEqual(names, ["LHSync-QPro/LICENSE", "LHSync-QPro/adb/a.exe", "LHSync-QPro/lhsync/bin/win64/b.dll"])
                 for info in z.infolist():
                     self.assertEqual(info.date_time, (2026, 1, 1, 0, 0, 0))
                     self.assertEqual(info.external_attr >> 16, 0o100644)

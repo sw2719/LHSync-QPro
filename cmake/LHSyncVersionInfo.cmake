@@ -1,9 +1,9 @@
 # lhsync_add_version_info(<target> DESCRIPTION <text> [ICON <file.ico>] [APP_MANIFEST])
 #
 # Windows: adds a resource script to <target> with
-#   - a version resource: CompanyName CreoleVR, ProductName LHSync, FileDescription <text>,
+#   - a version resource: CompanyName sw2719, ProductName LHSync-QPro, FileDescription <text>,
 #     FileVersion and ProductVersion from VERSION, OriginalFilename <output file name>,
-#     LegalCopyright "Copyright (c) 2026 CreoleVR";
+#     LegalCopyright "Copyright (c) 2026 CreoleVR, sw2719";
 #   - ICON: the icon file as icon resource 1;
 #   - APP_MANIFEST (executables): an application manifest as resource 1 of type RT_MANIFEST
 #     (per-monitor-v2 DPI awareness, asInvoker, Windows 10 and 11 supportedOS, UTF-8 code page,

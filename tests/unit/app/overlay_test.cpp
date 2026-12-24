@@ -8,7 +8,7 @@ using namespace lhsync::overlay;
 
 TEST_CASE("overlay identity and texture") {
   CHECK(std::string(kKey) == "lhsync.dashboard");
-  CHECK(std::string(kName) == "LHSync");
+  CHECK(std::string(kName) == "LHSync-QPro");  // LHSync QPro
   TextureSize t = PageTextureSize();
   CHECK(t.width == 1280);
   CHECK(t.height == 800);

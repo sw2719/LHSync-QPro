@@ -11,7 +11,7 @@ class ServiceHost;
 namespace overlay {
 
 constexpr const char *kKey = "lhsync.dashboard";
-constexpr const char *kName = "LHSync";
+constexpr const char *kName = "LHSync-QPro";  // LHSync QPro: the dashboard's name in SteamVR
 constexpr float kWidthMeters = 2.4f;
 constexpr int kThumbSize = 256;      // px
 constexpr double kInitRetryS = 5.0;  // s between connection attempts to SteamVR

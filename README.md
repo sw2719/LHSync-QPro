@@ -10,7 +10,7 @@ PC finds the base stations among them and aligns lighthouse space to the headset
 
 ### Windows
 
-1. Run `LHSync-Setup.exe` with SteamVR closed. It installs to `%LOCALAPPDATA%\Programs\LHSync` without
+1. Run `LHSync-QPro-Setup.exe` with SteamVR closed. It installs to `%LOCALAPPDATA%\Programs\LHSync-QPro` without
    administrator rights and registers the driver with SteamVR.
 2. On the app's **Modules** tab, install the headset part on the headset.
 3. Start SteamVR and look at each base station.

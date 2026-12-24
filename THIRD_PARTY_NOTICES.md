@@ -107,14 +107,14 @@ The build downloads these files, checks each against the SHA-256 below and puts 
 - Source: https://dl.google.com/android/repository/platform-tools_r37.0.4-win.zip
 - Version: 37.0.4
 - License: the notices in `NOTICE.txt` of the archive, installed as `adb\NOTICE.txt`
-- In: `LHSync-Setup.exe` and `LHSync-windows.zip` (`adb\adb.exe`, `adb\AdbWinApi.dll`, `adb\AdbWinUsbApi.dll`, `adb\NOTICE.txt`)
+- In: `LHSync-QPro-Setup.exe` and `LHSync-QPro-windows.zip` (`adb\adb.exe`, `adb\AdbWinApi.dll`, `adb\AdbWinUsbApi.dll`, `adb\NOTICE.txt`)
 - SHA-256 of the archive: `03970b47fa3fa4115287c1ed1a47226bbee4d7af467abf42b31ddcdbac02722a` (`installer/adb.json`)
 
 ### Inno Setup
 
 - Source: https://github.com/jrsoftware/issrc, release `is-6_7_4`, file `innosetup-6.7.4.exe`
 - License: Inno Setup License (https://jrsoftware.org/files/is/license.txt)
-- In: `LHSync-Setup.exe` (the setup and uninstall programs)
+- In: `LHSync-QPro-Setup.exe` (the setup and uninstall programs)
 - SHA-256 of the file: `a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c` (`.github/workflows/build.yml`)
 
 ### AppImage runtime

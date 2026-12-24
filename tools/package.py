@@ -5,7 +5,7 @@ Subcommands:
   stage         lays out the Windows install folder from a build directory, a headset-parts folder and an adb folder
   fetch-adb     downloads Google's platform-tools for Windows and extracts adb (pinned in installer/adb.json)
   fetch-fonts   downloads Liberation fonts and extracts the faces of the Linux app (pinned in installer/fonts.json)
-  zip           writes LHSync-windows.zip from a stage folder
+  zip           writes LHSync-QPro-windows.zip from a stage folder
   sums          writes SHA256SUMS over the release files in a folder
   check         checks that every headset part is in the stage, the installer, the AppImage and SHA256SUMS, that the
                 license files are in the first three, and that the AppImage holds the app, SDL2 and the fonts
@@ -13,7 +13,7 @@ Subcommands:
 
 Run `python tools/package.py <subcommand> --help` for the options of each.
 
-Install layout (stage folder and LHSync-windows.zip):
+Install layout (stage folder and LHSync-QPro-windows.zip):
   lhsync/                 SteamVR driver folder: driver.vrdrivermanifest, resources/, bin/win64/driver_lhsync.dll,
                           bin/win64/LHSync.exe, bin/win64/openvr_api.dll
   headset-parts/          the build.output file of every headsets/*/headset.json
@@ -55,11 +55,11 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INSTALLER_DIR = os.path.join(ROOT, "installer")
 DEFAULT_EPOCH = 1767225600
 
-SETUP_NAME = "LHSync-Setup.exe"
-WINDOWS_ZIP = "LHSync-windows.zip"
+SETUP_NAME = "LHSync-QPro-Setup.exe"  # LHSync QPro: the fork's installer and zip
+WINDOWS_ZIP = "LHSync-QPro-windows.zip"
 APPIMAGE_NAME = "LHSync-x86_64.AppImage"
 SUMS_NAME = "SHA256SUMS"
-ZIP_TOP = "LHSync"
+ZIP_TOP = "LHSync-QPro"
 ADB_FILES = ("adb.exe", "AdbWinApi.dll", "AdbWinUsbApi.dll", "NOTICE.txt")
 ROOT_FILES = ("LICENSE", "THIRD_PARTY_NOTICES.md", "third_party/openvr/LICENSE", "third_party/openhouse/LICENSE",
               "third_party/openxr/LICENSE", "third_party/monado/LICENSE", "third_party/plutovg/LICENSE",
@@ -924,7 +924,7 @@ def parser():
     s.add_argument("--archive", help="local font archive in place of the download")
     s.set_defaults(func=cmd_fetch_fonts)
 
-    s = sub.add_parser("zip", help="write LHSync-windows.zip from a stage folder")
+    s = sub.add_parser("zip", help="write LHSync-QPro-windows.zip from a stage folder")
     s.add_argument("--stage", default=os.path.join(default_out, "stage"))
     s.add_argument("--out", default=os.path.join(default_out, "out", WINDOWS_ZIP))
     s.set_defaults(func=cmd_zip)
