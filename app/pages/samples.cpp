@@ -1,5 +1,7 @@
 #include "app/pages/samples.h"
 
+#include <cmath>
+
 #include "app/pages/strings.h"
 #include "core/rig/registry.h"
 #include "core/util/modules.h"
@@ -41,6 +43,73 @@ void Station(JsonWriter &w, const char *serial, int channel, double seen_s, doub
   w.BeginObject().Key("serial").Str(serial).Key("generation").Int(2).Key("channel").Int(channel);
   if (seen_s >= 0) w.Key("support").Num(support).Key("seen_s").Num(seen_s).Key("distance_m").Num(dist);
   w.EndObject();
+}
+
+// LHSync QPro: a pose at p facing the point `at` (its -z axis), upright.
+RoomPose Facing(float x, float y, float z, float ax, float ay, float az) {
+  RoomPose r;
+  r.p[0] = x, r.p[1] = y, r.p[2] = z;
+  float f[3] = {ax - x, ay - y, az - z};
+  float fl = std::sqrt(f[0] * f[0] + f[1] * f[1] + f[2] * f[2]);
+  for (float &v : f) v /= fl;
+  float rt[3] = {-f[2], 0, f[0]};  // f x up
+  float rl = std::sqrt(rt[0] * rt[0] + rt[2] * rt[2]);
+  rt[0] /= rl, rt[2] /= rl;
+  float up[3] = {rt[1] * f[2] - rt[2] * f[1], rt[2] * f[0] - rt[0] * f[2], rt[0] * f[1] - rt[1] * f[0]};
+  for (int i = 0; i < 3; i++) {
+    r.r[i * 3 + 0] = rt[i];
+    r.r[i * 3 + 1] = up[i];
+    r.r[i * 3 + 2] = -f[i];
+  }
+  return r;
+}
+
+// LHSync QPro: a room of 2.4 x 3 m: the sample's two base stations and a third one in a corner, the head seated.
+RoomModel SampleRoom() {
+  RoomModel r;
+  r.vr = true;
+  r.head_ok = true;
+  r.head = Facing(0.3f, 1.22f, 0.4f, -0.4f, 1.0f, -1.2f);
+  r.stations.push_back({"LHB-1A2B3C4D", Facing(-1.1f, 2.21f, -1.45f, 0.2f, 1.0f, 0.3f)});
+  r.stations.push_back({"LHB-5E6F7A8B", Facing(1.15f, 1.87f, 0.1f, -0.2f, 1.0f, 0.2f)});
+  r.stations.push_back({"LHB-9C0D1E2F", Facing(-1.1f, 2.19f, 1.45f, 0.2f, 1.0f, 0.0f)});
+  r.play_ok = true;
+  const float c[4][3] = {{-1.2f, 0, -1.5f}, {1.2f, 0, -1.5f}, {1.2f, 0, 1.5f}, {-1.2f, 0, 1.5f}};
+  for (int k = 0; k < 4; k++)
+    for (int i = 0; i < 3; i++) r.play[k][i] = c[k][i];
+  return r;
+}
+
+// LHSync QPro: 20 minutes of a session: aligned after the first minute, a pose break at 9 min, the head turned away
+// from one station for a while.
+void SampleHistory(PageModel &m) {
+  m.history = History{};
+  StatusModel st = m.status;
+  for (int i = 0; i <= 1200; i++) {
+    double t = 5000 + i;
+    bool aligned = i >= 60 && !(i >= 540 && i < 552);
+    st.state = aligned ? "aligned" : "acquiring";
+    st.median_deg = 0.15 + 0.04 * std::sin(i / 37.0) + 0.02 * std::sin(i / 5.3);
+    st.spots_per_s = 260 + 60 * std::sin(i / 23.0);
+    st.sightings_per_s = aligned ? 140 + 50 * std::sin(i / 19.0) : 0;
+    st.rtt_ms = 6 + 1.5 * std::sin(i / 11.0) + (i % 97 == 0 ? 9 : 0);
+    if (st.stations.size() >= 2) {
+      st.stations[0].support = aligned ? 400 + 120 * std::sin(i / 60.0) : 0;
+      st.stations[1].support = aligned && (i < 700 || i > 900) ? 300 + 90 * std::cos(i / 45.0) : 0;
+    }
+    m.history.AddStatus(t, st);
+  }
+  for (const char *e : {"align.acquired", "align.locked", "head.pose_break", "align.unlocked", "align.acquired",
+                        "align.locked", "align.candidate_refused", "head.pose_break"})
+    m.history.AddEvent(e);
+}
+
+void SetLanguage(PageModel &m, const char *lang) {
+  JVal v;
+  v.t = JVal::Str;
+  v.s = lang;
+  m.status.settings.t = JVal::Obj;
+  m.status.settings.o.push_back({"language", v});
 }
 
 }  // namespace
@@ -232,6 +301,36 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
       s.model.status.stations[1].heard_by = 0.2;
     }
     s.ui.tab = kTabStatus;
+    out.push_back(std::move(s));
+  }
+  // LHSync QPro: the Room tab (aligned; a station picked; not aligned yet; without SteamVR; Korean) and the
+  // Statistics tab (20 minutes; nothing yet; Korean)
+  for (const char *name : {"room_aligned", "room_selected", "room_acquiring", "room_no_vr", "ko_room_selected"}) {
+    Sample s;
+    s.name = name;
+    std::string n = name;
+    s.model = SampleModel(n == "room_acquiring" ? "acquiring" : "aligned", app_version);
+    if (n != "room_no_vr") s.model.room = SampleRoom();
+    if (n.find("selected") != std::string::npos) s.ui.room.selected = "LHB-1A2B3C4D";
+    if (n.compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
+    if (s.model.status.stations.size() >= 2) {
+      s.model.status.stations[0].heard = s.model.status.stations[0].channel;
+      s.model.status.stations[0].heard_by = 0.2;
+    }
+    s.ui.tab = kTabRoom;
+    s.ui.room.yaw_deg = 20;
+    s.ui.room.fitted = true;
+    out.push_back(std::move(s));
+  }
+  for (const char *name : {"stats_session", "stats_session_all", "stats_empty", "ko_stats_session"}) {
+    Sample s;
+    s.name = name;
+    std::string n = name;
+    s.model = SampleModel("aligned", app_version);
+    if (n != "stats_empty") SampleHistory(s.model);
+    if (n.compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
+    s.ui.stats_all = n == "stats_session_all";
+    s.ui.tab = kTabStats;
     out.push_back(std::move(s));
   }
   {

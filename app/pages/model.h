@@ -92,6 +92,45 @@ struct StatusModel {
   JVal settings;  // the status message's settings object
 };
 
+// LHSync QPro: the room as SteamVR places it, in its standing space (the floor at y = 0), read through the dashboard
+// overlay's OpenVR connection (app/overlay.cpp). Base stations get the alignment like every lighthouse device: once
+// aligned they stand where the headset sees them.
+struct RoomPose {
+  float p[3] = {0, 0, 0};
+  float r[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};  // rotation, row-major (the device's axes are its columns)
+};
+struct RoomStation {
+  std::string serial;
+  RoomPose pose;
+};
+struct RoomModel {
+  bool vr = false;  // SteamVR answered the last read
+  bool head_ok = false;
+  RoomPose head;
+  std::vector<RoomStation> stations;
+  bool play_ok = false;
+  float play[4][3] = {};  // SteamVR's play area: its corners on the floor
+};
+
+// LHSync QPro: this session as the app saw it: the status once a second, and the events counted.
+struct HistorySample {
+  static constexpr int kStations = 8;
+  double t = 0;  // s, service clock
+  bool aligned = false;
+  float median_deg = -1;  // < 0: none
+  float sightings_per_s = 0, spots_per_s = 0, rtt_ms = 0;
+  float support[kStations];  // sightings by History::serials index; < 0: not listed
+};
+struct History {
+  static constexpr size_t kMax = 8 * 3600;  // 8 hours of samples
+  std::vector<std::string> serials;  // base stations listed this session, in the order first listed
+  std::deque<HistorySample> s;
+  double first_t = -1;  // s, service clock of the first status
+  int acquired = 0, refused = 0, pose_breaks = 0, locked = 0, unlocked = 0;
+  void AddStatus(double t, const StatusModel &st);
+  void AddEvent(const std::string &code);
+};
+
 enum class StepState { NotYet, Running, Done, Failed };
 
 struct AdbDevice {
@@ -148,6 +187,8 @@ struct PageModel {
   Report report = Report::None;
   std::string report_file;  // Saved: the zip file's name
   SetupModel setup;
+  RoomModel room;    // LHSync QPro
+  History history;   // LHSync QPro
 
   static constexpr size_t kMaxEvents = 12;
 

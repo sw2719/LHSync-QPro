@@ -21,7 +21,7 @@ void Release(T *&p) {
 
 class D3DSurface : public PageSurface {
  public:
-  explicit D3DSurface(const TextureSize &ts) {
+  D3DSurface(const TextureSize &ts, float scale) : scale_(scale) {
     int32_t adapter_index = -1;
     vr::VRSystem()->GetDXGIOutputInfo(&adapter_index);
     IDXGIFactory1 *factory = nullptr;
@@ -61,7 +61,7 @@ class D3DSurface : public PageSurface {
   bool Present(vr::VROverlayHandle_t overlay, const std::function<void(ui::Canvas &)> &draw) override {
     int i = flip_ ^= 1;
     if (!target_[i]) return false;
-    draw(target_[i]->Begin(1.0f));
+    draw(target_[i]->Begin(scale_));
     if (!target_[i]->End()) return false;
     ctx_->Flush();
     vr::Texture_t vt{tex_[i], vr::TextureType_DirectX, vr::ColorSpace_Gamma};
@@ -76,11 +76,14 @@ class D3DSurface : public PageSurface {
   IDXGISurface *surface_[2] = {};
   std::unique_ptr<ui::SurfaceTarget> target_[2];
   int flip_ = 0;
+  float scale_ = 1.0f;
 };
 
 }  // namespace
 
-std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts) { return std::make_unique<D3DSurface>(ts); }
+std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts, float scale) {
+  return std::make_unique<D3DSurface>(ts, scale);
+}
 
 bool ThumbnailRgba(std::vector<uint8_t> &rgba) {
   std::unique_ptr<ui::OffscreenTarget> t = ui::CreateOffscreenTarget(kThumbSize, kThumbSize, 1.0f);

@@ -24,15 +24,20 @@ std::vector<Command> ClickAt(PageApp &app, const PageModel &m, float x, float y)
 TEST_CASE("tabs: a click on a label opens the tab") {
   PageModel m = Fixture("status_aligned.json");
   PageApp app;
+  // LHSync QPro: Status, Details, Room, Statistics, Settings, Modules (the mock's widths: at 56, 152, 254, 336, 478, 591)
   CHECK(ClickAt(app, m, 170, 115).empty());
-  CHECK(app.ui.tab == 1);
+  CHECK(app.ui.tab == lhsync::pages::kTabDetails);
   ClickAt(app, m, 280, 120);
-  CHECK(app.ui.tab == 2);
+  CHECK(app.ui.tab == lhsync::pages::kTabRoom);
   ClickAt(app, m, 390, 110);
-  CHECK(app.ui.tab == 3);
+  CHECK(app.ui.tab == lhsync::pages::kTabStats);
+  ClickAt(app, m, 500, 118);
+  CHECK(app.ui.tab == lhsync::pages::kTabSettings);
+  ClickAt(app, m, 620, 118);
+  CHECK(app.ui.tab == lhsync::pages::kTabModules);
   ClickAt(app, m, 80, 118);
   CHECK(app.ui.tab == 0);
-  ClickAt(app, m, 600, 118);  // between and beyond the labels: no tab
+  ClickAt(app, m, 900, 118);  // between and beyond the labels: no tab
   CHECK(app.ui.tab == 0);
 }
 
@@ -142,9 +147,9 @@ TEST_CASE("settings: toggles, headset choice, Reset room dialog") {
   CHECK(app.ui.dialog.empty());
 }
 
-// The address box's y at the content's end: LHSync QPro's three rows (two toggles and the language) come after the Room
-// row, each a row and a gap.
-const float kHostsY = 666 - 3 * (lhsync::ui::theme::kRowHeight + lhsync::ui::theme::kRowGap);
+// The address box's y at the content's end: LHSync QPro's four rows (three toggles and the language) come after the
+// Room row, each a row and a gap.
+const float kHostsY = 666 - 4 * (lhsync::ui::theme::kRowHeight + lhsync::ui::theme::kRowGap);
 
 TEST_CASE("settings: the address box of the Headset expander sets hosts") {
   PageModel m;
@@ -389,4 +394,57 @@ TEST_CASE("settings: the controller relay toggle sets controller_relay") {
   c = ClickAt(app, m, 1173, 660);
   REQUIRE(c.size() == 1);
   CHECK(c[0].value == "false");
+}
+
+// LHSync QPro: the Room view: a click on a base station picks it, a drag turns the view and picks nothing, the wheel
+// zooms.
+TEST_CASE("room: pick, turn, zoom") {
+  PageModel m;
+  PageApp app;
+  for (auto &s : lhsync::pages::PreviewSamples("2.0.0"))
+    if (s.name == "room_aligned") {
+      m = s.model;
+      app.ui = s.ui;
+    }
+  REQUIRE(app.ui.tab == lhsync::pages::kTabRoom);
+  RecordingCanvas rc = Rec();
+  float sx = -1, sy = -1;
+  for (float y = 160; y < 700 && sx < 0; y += 4)
+    for (float x = 60; x < 1220 && sx < 0; x += 4)
+      if (app.Build(m, rc).HitAction(x, y) == "room:pick:LHB-1A2B3C4D") sx = x, sy = y;
+  REQUIRE(sx >= 0);
+  CHECK(ClickAt(app, m, sx, sy).empty());
+  CHECK(app.ui.room.selected == "LHB-1A2B3C4D");
+  float yaw = app.ui.room.yaw_deg, pitch = app.ui.room.pitch_deg;
+  app.MouseDown(m, rc, sx, sy);
+  app.MouseMove(sx + 100, sy + 20);
+  CHECK(app.MouseUp(m, rc, sx + 100, sy + 20).empty());
+  CHECK(app.ui.room.selected == "LHB-1A2B3C4D");  // a drag is no click
+  CHECK(app.ui.room.yaw_deg != yaw);
+  CHECK(app.ui.room.pitch_deg > pitch);
+  ClickAt(app, m, 1000, 600);  // the empty view: nothing picked
+  CHECK(app.ui.room.selected.empty());
+  float zoom = app.ui.room.zoom;
+  app.Wheel(m, rc, 2);
+  CHECK(app.ui.room.zoom > zoom);
+  CHECK(app.ui.scroll[lhsync::pages::kTabRoom] == 0);
+}
+
+// LHSync QPro: the session history takes a status a second and counts the alignment's events.
+TEST_CASE("history: a sample a second, events counted") {
+  PageModel m = Fixture("status_aligned.json");
+  for (int i = 0; i < 10; i++) {
+    std::string msg = R"({"type":"status","t":)" + std::to_string(100 + i * 0.25) + R"(,"state":"aligned"})";
+    REQUIRE(m.ApplyMessage(msg));
+  }
+  CHECK(m.history.s.size() == 3);  // t 100, 101, 102 (the fixture's later clock dropped)
+  CHECK(m.history.first_t == 100);
+  CHECK(m.history.s.back().aligned);
+  for (const char *c : {"align.acquired", "align.candidate_refused", "align.candidate_refused", "head.pose_break",
+                        "align.locked", "level.step"})
+    REQUIRE(m.ApplyMessage(std::string(R"({"type":"event","t":103,"code":")") + c + R"(","text":"x"})"));
+  CHECK(m.history.acquired == 1);
+  CHECK(m.history.refused == 2);
+  CHECK(m.history.pose_breaks == 1);
+  CHECK(m.history.locked == 1);
 }

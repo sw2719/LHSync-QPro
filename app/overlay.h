@@ -17,6 +17,12 @@ constexpr int kThumbSize = 256;      // px
 constexpr double kInitRetryS = 5.0;  // s between connection attempts to SteamVR
 constexpr double kInputFrameS = 1.0 / 30.0;  // s, shortest time between two drawings
 constexpr double kRefreshS = 0.25;   // s, longest time between two drawings while visible
+// LHSync QPro: the room (PageModel::room) read from SteamVR this often; base station labels this wide and this far
+// above the station, at most this many.
+constexpr double kRoomReadS = 0.1;
+constexpr float kLabelWidthMeters = 0.3f;
+constexpr float kLabelAboveMeters = 0.18f;
+constexpr int kMaxLabels = 8;
 
 // OpenVR event types (VREvent_* of openvr.h); overlay.cpp checks them against the header.
 constexpr uint32_t kEvMouseMove = 300;

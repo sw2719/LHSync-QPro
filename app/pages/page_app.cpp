@@ -60,13 +60,19 @@ void BuildHeader(const PageModel &m, const UiState &ui, Canvas &measure, Scene &
   scene.Add<Label>(Scene::Fixed, measure, kMargin, kTitleBaseline, Str("app.title"), Type::Title, kText);
   scene.Add<Label>(Scene::Fixed, measure, kContentRight, kTitleBaseline, m.app_version, Type::Caption, kTextTertiary,
                    Align::Right);
-  // LHSync QPro: each tab after the one before by its measured width and a gap (the labels' widths differ by language)
-  std::vector<std::string> labels{Str("tab.status"), Str("tab.details"), Str("tab.settings"), Str("tab.modules")};
-  // (English: upstream's places, which fit its labels)
-  float xs[4] = {kTabX[0], kTabX[1], kTabX[2], kTabX[3]};
-  if (CurrentLang() != Lang::En)
-    for (int i = 1; i < 4; i++) xs[i] = std::round(xs[i - 1] + measure.MeasureText(labels[i - 1], Type::Body) + kTabGap);
-  scene.Add<Tabs>(Scene::Fixed, measure, labels, xs, kTabBaseline, ui.tab, "tab");
+  // LHSync QPro: six tabs in kTabOrder, each after the one before by its measured width and a gap (the labels' widths
+  // differ by language); the bar's actions are "tabv:<place>"
+  static const char *const kTabKeys[kTabCount] = {"tab.status", "tab.details", "tab.settings",
+                                                  "tab.modules", "tab.room", "tab.stats"};
+  std::vector<std::string> labels;
+  float xs[kTabCount];
+  int selected = 0;
+  for (int i = 0; i < kTabCount; i++) {
+    labels.push_back(Str(kTabKeys[kTabOrder[i]]));
+    xs[i] = i == 0 ? kTabX[0] : std::round(xs[i - 1] + measure.MeasureText(labels[i - 1], Type::Body) + kTabGap);
+    if (kTabOrder[i] == ui.tab) selected = i;
+  }
+  scene.Add<Tabs>(Scene::Fixed, measure, labels, xs, kTabBaseline, selected, "tabv");
 }
 
 void BuildDialog(const PageModel &m, const UiState &ui, Canvas &measure, Scene &scene, float page_h) {
@@ -113,6 +119,8 @@ Scene PageApp::Build(const PageModel &m, Canvas &measure) {
       case kTabStatus: bottom = BuildStatusPage(c); break;
       case kTabDetails: bottom = BuildDetailsPage(c); break;
       case kTabSettings: bottom = BuildSettingsPage(c); break;
+      case kTabRoom: bottom = BuildRoomPage(c); break;    // LHSync QPro
+      case kTabStats: bottom = BuildStatsPage(c); break;  // LHSync QPro
       default: bottom = BuildModulesPage(c); break;
     }
     BuildDialog(m, ui, measure, scene, page_h);
@@ -126,6 +134,11 @@ Scene PageApp::Build(const PageModel &m, Canvas &measure) {
 }
 
 void PageApp::Draw(Canvas &cv, const PageModel &m, double time_s) {
+  // LHSync QPro: the Room view first looks the way the headset faces, then stays where it's turned
+  if (ui.tab == kTabRoom && !ui.room.fitted && m.room.head_ok) {
+    ui.room.yaw_deg = RoomFacingYaw(m);
+    ui.room.fitted = true;
+  }
   Scene scene = Build(m, cv);
   DrawState st;
   st.hover_x = ui.hover_x;
@@ -135,22 +148,48 @@ void PageApp::Draw(Canvas &cv, const PageModel &m, double time_s) {
   scene.Draw(cv, st, kPage);
 }
 
+// LHSync QPro: dragging the Room view: degrees per page unit, and how far the pointer goes before it's no click.
+constexpr float kDragDegPerUnit = 0.35f;
+constexpr float kDragMoved = 8;
+
 void PageApp::MouseMove(float x, float y) {
   ui.hover_x = x;
   ui.hover_y = y;
+  if (ui.dragging) {
+    float dx = x - ui.drag_x, dy = y - ui.drag_y;
+    if (std::hypot(dx, dy) > kDragMoved) ui.drag_moved = true;
+    if (ui.drag_moved) {
+      ui.room.yaw_deg = std::fmod(ui.drag_yaw - dx * kDragDegPerUnit + 360.0f, 360.0f);
+      ui.room.pitch_deg = std::max(5.0f, std::min(89.0f, ui.drag_pitch + dy * kDragDegPerUnit));
+    }
+  }
 }
 
 void PageApp::MouseLeave() {
   ui.hover_x = ui.hover_y = -1e9f;
   ui.pressed.clear();
+  ui.dragging = ui.drag_moved = false;
 }
 
 void PageApp::MouseDown(const PageModel &m, Canvas &measure, float x, float y) {
   Scene scene = Build(m, measure);
   ui.pressed = scene.HitAction(x, y);
+  // LHSync QPro: on the Room view (or a base station on it) a press may start turning the view
+  ui.dragging = ui.pressed == "room:view" || ui.pressed.compare(0, 10, "room:pick:") == 0;
+  ui.drag_moved = false;
+  ui.drag_x = x;
+  ui.drag_y = y;
+  ui.drag_yaw = ui.room.yaw_deg;
+  ui.drag_pitch = ui.room.pitch_deg;
 }
 
 std::vector<Command> PageApp::MouseUp(const PageModel &m, Canvas &measure, float x, float y) {
+  bool turned = ui.dragging && ui.drag_moved;
+  ui.dragging = ui.drag_moved = false;
+  if (turned) {  // LHSync QPro: the view was turned, nothing clicked
+    ui.pressed.clear();
+    return {};
+  }
   Scene scene = Build(m, measure);
   std::string a = scene.HitAction(x, y);
   bool same = !a.empty() && a == ui.pressed;
@@ -173,6 +212,10 @@ std::vector<Command> PageApp::Click(const PageModel &m, Canvas &measure, float x
 
 void PageApp::Wheel(const PageModel &m, Canvas &measure, float notches) {
   if (!ui.dialog.empty()) return;
+  if (ui.tab == kTabRoom) {  // LHSync QPro: the Room view zooms
+    ui.room.zoom = std::max(0.3f, std::min(6.0f, ui.room.zoom * std::pow(1.15f, notches)));
+    return;
+  }
   Scene scene = Build(m, measure);
   scene.scroll.Wheel(notches, kWheelStep);
   ui.scroll[ui.tab] = scene.scroll.offset;
@@ -250,6 +293,22 @@ std::vector<Command> PageApp::Activate(const std::string &a) {
   std::vector<Command> out;
   if (a.compare(0, 4, "tab:") == 0) {
     ShowTab(atoi(a.c_str() + 4));
+  } else if (a.compare(0, 5, "tabv:") == 0) {  // LHSync QPro: a tab by its place on the bar
+    int i = atoi(a.c_str() + 5);
+    if (i >= 0 && i < kTabCount) ShowTab(kTabOrder[i]);
+  } else if (a.compare(0, 10, "room:pick:") == 0) {
+    std::string serial = a.substr(10);
+    ui.room.selected = ui.room.selected == serial ? std::string() : serial;
+  } else if (a == "room:view") {
+    ui.room.selected.clear();
+  } else if (a == "room:reset") {
+    std::string sel = ui.room.selected;
+    ui.room = RoomView{};
+    ui.room.selected = sel;
+  } else if (a == "room:top") {
+    ui.room.pitch_deg = 89;
+  } else if (a == "stats:last10" || a == "stats:all") {
+    ui.stats_all = a == "stats:all";
   } else if (a == "expand:stations") {
     ui.stations_open = !ui.stations_open;
   } else if (a == "expand:events") {

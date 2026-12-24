@@ -2,7 +2,10 @@
 #include "app/overlay.h"
 
 #include <chrono>
+#include <cmath>
+#include <cstdio>
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "app/overlay_surface.h"
@@ -43,6 +46,15 @@ struct Overlay::Impl {
   vr::VROverlayHandle_t thumb = vr::k_ulOverlayHandleInvalid;
   std::unique_ptr<PageSurface> surface;
   pages::PageApp app;
+  // LHSync QPro: the room as last read, and the base station labels
+  double last_room = -1e9;
+  struct Label {
+    vr::VROverlayHandle_t h = vr::k_ulOverlayHandleInvalid;
+    std::unique_ptr<PageSurface> surface;
+    std::string drawn;  // StationLabel::Key() of what it shows
+    bool shown = false;
+  };
+  Label labels[kMaxLabels];
 
   bool Init() {
     vr::EVRInitError err = vr::VRInitError_None;
@@ -69,6 +81,7 @@ struct Overlay::Impl {
 
   void Shutdown() {
     surface.reset();
+    for (Label &l : labels) l = Label{};  // the overlays go with VR_Shutdown
     if (up) vr::VR_Shutdown();
     up = false;
     main = thumb = vr::k_ulOverlayHandleInvalid;
@@ -100,6 +113,107 @@ struct Overlay::Impl {
     }
     visible = vr::VROverlay()->IsOverlayVisible(main);
     host.OverlayShowingTab(app.ui.tab, visible);
+    double now = Now();
+    if (now - last_room >= kRoomReadS) {
+      last_room = now;
+      ReadRoom(model);
+      UpdateLabels(model);
+    }
+  }
+
+  // LHSync QPro: the head, the base stations and the play area in SteamVR's standing space (the floor at y = 0).
+  static void Pose(const vr::HmdMatrix34_t &m, pages::RoomPose &p) {
+    for (int i = 0; i < 3; i++) {
+      p.p[i] = m.m[i][3];
+      for (int j = 0; j < 3; j++) p.r[i * 3 + j] = m.m[i][j];
+    }
+  }
+
+  void ReadRoom(pages::PageModel &model) {
+    pages::RoomModel r;
+    r.vr = true;
+    vr::TrackedDevicePose_t pose[vr::k_unMaxTrackedDeviceCount];
+    vr::VRSystem()->GetDeviceToAbsoluteTrackingPose(vr::TrackingUniverseStanding, 0, pose, vr::k_unMaxTrackedDeviceCount);
+    if (pose[vr::k_unTrackedDeviceIndex_Hmd].bPoseIsValid) {
+      r.head_ok = true;
+      Pose(pose[vr::k_unTrackedDeviceIndex_Hmd].mDeviceToAbsoluteTracking, r.head);
+    }
+    for (uint32_t d = 1; d < vr::k_unMaxTrackedDeviceCount; d++) {
+      if (vr::VRSystem()->GetTrackedDeviceClass(d) != vr::TrackedDeviceClass_TrackingReference || !pose[d].bPoseIsValid)
+        continue;
+      char serial[64] = "";
+      vr::VRSystem()->GetStringTrackedDeviceProperty(d, vr::Prop_SerialNumber_String, serial, sizeof serial);
+      pages::RoomStation s;
+      s.serial = serial;
+      Pose(pose[d].mDeviceToAbsoluteTracking, s.pose);
+      r.stations.push_back(s);
+    }
+    vr::HmdQuad_t q;
+    if (vr::VRChaperone() && vr::VRChaperone()->GetPlayAreaRect(&q)) {
+      r.play_ok = true;
+      for (int k = 0; k < 4; k++)
+        for (int i = 0; i < 3; i++) r.play[k][i] = q.vCorners[k].v[i];
+    }
+    model.room = r;
+  }
+
+  void HideLabels(int from = 0) {
+    for (int i = from; i < kMaxLabels; i++)
+      if (labels[i].shown) {
+        vr::VROverlay()->HideOverlay(labels[i].h);
+        labels[i].shown = false;
+      }
+  }
+
+  // LHSync QPro: while no game runs SteamVR shows its base stations; a label floats above each one, turned about the
+  // vertical to face the head (the setting station_labels).
+  void UpdateLabels(const pages::PageModel &model) {
+    vr::IVRApplications *apps = vr::VRApplications();
+    if (!model.Setting("station_labels", false) || !apps || apps->GetCurrentSceneProcessId() != 0 ||
+        !model.room.head_ok) {
+      HideLabels();
+      return;
+    }
+    const float *hp = model.room.head.p;
+    int n = 0;
+    for (const pages::RoomStation &st : model.room.stations) {
+      if (n >= kMaxLabels) break;
+      Label &l = labels[n];
+      if (l.h == vr::k_ulOverlayHandleInvalid) {
+        char key[64];
+        std::snprintf(key, sizeof key, "lhsync.label.%d", n);
+        if (vr::VROverlay()->CreateOverlay(key, "LHSync base station", &l.h) != vr::VROverlayError_None) {
+          l.h = vr::k_ulOverlayHandleInvalid;
+          break;
+        }
+        vr::VROverlay()->SetOverlayWidthInMeters(l.h, kLabelWidthMeters);
+#ifdef _WIN32
+        vr::VROverlay()->SetOverlayFlag(l.h, vr::VROverlayFlags_IsPremultiplied, true);  // Direct2D's alpha
+#endif
+        l.surface = CreatePageSurface(TextureSize{(int)(2 * pages::kLabelWidth), (int)(2 * pages::kLabelHeight)}, 2.0f);
+      }
+      n++;
+      pages::StationLabel text = pages::StationLabelOf(model, st.serial);
+      std::string key = text.Key();
+      if (l.surface && key != l.drawn &&
+          l.surface->Present(l.h, [&](ui::Canvas &cv) {
+            cv.Clear(ui::Rgb(0, 0));
+            pages::DrawStationLabel(cv, text);
+          }))
+        l.drawn = key;
+      float p[3] = {st.pose.p[0], st.pose.p[1] + kLabelAboveMeters, st.pose.p[2]};
+      float zx = hp[0] - p[0], zz = hp[2] - p[2], zl = std::hypot(zx, zz);
+      if (zl > 1e-3f) zx /= zl, zz /= zl;
+      else zx = 0, zz = 1;
+      // x = up × z, y up, z towards the head
+      vr::HmdMatrix34_t t = {{{zz, 0, zx, p[0]}, {0, 1, 0, p[1]}, {-zx, 0, zz, p[2]}}};
+      vr::VROverlay()->SetOverlayTransformAbsolute(l.h, vr::TrackingUniverseStanding, &t);
+      if (!l.shown) {
+        vr::VROverlay()->ShowOverlay(l.h);
+        l.shown = true;
+      }
+    }
+    HideLabels(n);
   }
 
   void Draw(ServiceHost &host) {
@@ -118,6 +232,7 @@ Overlay::~Overlay() { Shutdown(); }
 
 void Overlay::Tick(ServiceHost &host, bool allowed) {
   Impl &d = *impl_;
+  if (!d.up) host.Model().room = pages::RoomModel{};  // LHSync QPro: no SteamVR, no room
   if (!allowed) {
     if (d.up) d.Shutdown();
     return;

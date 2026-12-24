@@ -26,12 +26,15 @@ void CheckHeader(const RecordingCanvas &rc, int tab) {
   CHECK(v->align == Align::Right);
   CHECK(v->type == Type::Caption);
   CHECK(v->color == kTertiary);
-  const char *labels[] = {"Status", "Details", "Settings", "Modules"};
-  const float xs[] = {56, 150, 252, 366};
-  for (int i = 0; i < 4; i++) {
+  // LHSync QPro: six tabs, each after the one before by the mock's width and kTabGap
+  const char *labels[] = {"Status", "Details", "Room", "Statistics", "Settings", "Modules"};
+  const float xs[] = {56, 152, 254, 336, 478, 591};
+  const int tabs[] = {lhsync::pages::kTabStatus, lhsync::pages::kTabDetails, lhsync::pages::kTabRoom,
+                      lhsync::pages::kTabStats,  lhsync::pages::kTabSettings, lhsync::pages::kTabModules};
+  for (int i = 0; i < 6; i++) {
     const DrawOp *t = FindTextAt(rc, labels[i], xs[i], 122);
     REQUIRE_MESSAGE(t, labels[i]);
-    CHECK(t->color == (i == tab ? kWhite : kSecondary));
+    CHECK(t->color == (tabs[i] == tab ? kWhite : kSecondary));
   }
 }
 
@@ -193,7 +196,7 @@ TEST_CASE("settings: rectangles and baselines of the mock") {
   RecordingCanvas rc = Rec();
   Render(rc, app, m);
   CheckHeader(rc, 2);
-  CheckTabBar(rc, 277);
+  CheckTabBar(rc, 502);  // LHSync QPro: Settings after Room and Statistics
 
   const char *labels[] = {"LHSync", "Level with tracker accelerometers", "Hide devices until aligned",
                           "Record every session", "Open this window when SteamVR starts", "Check for new versions"};
@@ -470,8 +473,9 @@ TEST_CASE("every preview sample renders without a missing string") {
   }
   // 15 states x 3 tabs, 8 message bars and one with several, dialog, headset open, monado, events, stations closed, 3
   // states of the controller relay row, the 2 reasons without a service and the one under Monado, the report row after
-  // a save, 17 states of the Modules tab. LHSync QPro: Locked, a fair median, and 3 states x 3 tabs in Korean.
-  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17 + 2 + 9);
+  // a save, 17 states of the Modules tab. LHSync QPro: Locked, a fair median, 3 states x 3 tabs in Korean, 5 of the
+  // Room tab and 4 of the Statistics tab.
+  CHECK(names.size() == 45 + 9 + 5 + 3 + 3 + 1 + 17 + 2 + 9 + 5 + 4);
 }
 
 namespace {

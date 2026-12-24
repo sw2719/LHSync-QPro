@@ -20,8 +20,9 @@ class PageSurface {
   virtual bool Present(vr::VROverlayHandle_t overlay, const std::function<void(ui::Canvas &)> &draw) = 0;
 };
 
-// Called after VR_Init. nullptr: no surface.
-std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts);
+// Called after VR_Init. nullptr: no surface. scale: texture pixels per page unit (LHSync QPro: the base station labels
+// draw at 2).
+std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts, float scale = 1.0f);
 // The app icon, kThumbSize x kThumbSize, R G B A with straight alpha. false when it cannot be drawn.
 bool ThumbnailRgba(std::vector<uint8_t> &rgba);
 

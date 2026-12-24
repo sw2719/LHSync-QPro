@@ -11,11 +11,21 @@
 namespace lhsync {
 namespace pages {
 
-enum Tab { kTabStatus = 0, kTabDetails = 1, kTabSettings = 2, kTabModules = 3, kTabCount = 4 };
+// LHSync QPro: Room and Statistics after upstream's four; the tab bar shows them after Details (kTabOrder).
+enum Tab { kTabStatus = 0, kTabDetails = 1, kTabSettings = 2, kTabModules = 3, kTabRoom = 4, kTabStats = 5, kTabCount = 6 };
+constexpr int kTabOrder[kTabCount] = {kTabStatus, kTabDetails, kTabRoom, kTabStats, kTabSettings, kTabModules};
+
+// LHSync QPro: the Room tab's view: turned about the vertical (yaw) and down (pitch) around the room's centre.
+struct RoomView {
+  float yaw_deg = 0, pitch_deg = 35;
+  float zoom = 1;          // > 1: nearer
+  bool fitted = false;     // yaw set from the head's facing once
+  std::string selected;    // the base station picked (serial); empty: none
+};
 
 struct UiState {
   int tab = kTabStatus;
-  float scroll[kTabCount] = {0, 0, 0, 0};
+  float scroll[kTabCount] = {0, 0, 0, 0, 0, 0};
   bool stations_open = true;
   bool events_open = false;
   bool headset_open = false;   // Settings: headset choice
@@ -27,6 +37,12 @@ struct UiState {
   size_t caret = 0;            // byte offset in the focused text box
   float hover_x = -1e9f, hover_y = -1e9f;
   std::string pressed;         // action under the pointer when the button went down
+  // LHSync QPro: the Room tab's view, and dragging it: from (drag_x, drag_y), the view as it was then; moved: past
+  // kDragMoved, so letting go isn't a click
+  RoomView room;
+  bool dragging = false, drag_moved = false;
+  float drag_x = 0, drag_y = 0, drag_yaw = 0, drag_pitch = 0;
+  bool stats_all = false;      // Statistics: the whole session, else the last 10 minutes
 };
 
 // State block of the Status tab; also the tray tooltip (title).
@@ -56,6 +72,21 @@ float BuildStatusPage(PageContext &c);
 float BuildDetailsPage(PageContext &c);
 float BuildSettingsPage(PageContext &c);
 float BuildModulesPage(PageContext &c);
+float BuildRoomPage(PageContext &c);   // LHSync QPro
+// LHSync QPro: the Room view's yaw that looks the way the headset faces (from behind it).
+float RoomFacingYaw(const PageModel &m);
+
+// LHSync QPro: a base station's label in VR (app/overlay.cpp), kLabelWidth x kLabelHeight units on a cleared target:
+// its name, channel, when the cameras last saw it and its sightings.
+constexpr float kLabelWidth = 320, kLabelHeight = 132;
+struct StationLabel {
+  std::string name, channel, seen, sightings;
+  ui::Color channel_color, dot;
+  std::string Key() const;  // what it shows: drawn again when this changes
+};
+StationLabel StationLabelOf(const PageModel &m, const std::string &serial);
+void DrawStationLabel(ui::Canvas &cv, const StationLabel &l);
+float BuildStatsPage(PageContext &c);  // LHSync QPro
 
 enum class Key { Left, Right, Home, End, Backspace, Delete, Enter, Escape };
 enum class Cursor { Arrow, Hand, IBeam };

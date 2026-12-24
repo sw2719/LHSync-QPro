@@ -149,10 +149,10 @@ void TargetRgba(const ui::SoftTarget &t, std::vector<uint8_t> &rgba) {
 
 class SoftSurface : public PageSurface {
  public:
-  explicit SoftSurface(std::unique_ptr<ui::SoftTarget> t) : target_(std::move(t)) {}
+  SoftSurface(std::unique_ptr<ui::SoftTarget> t, float scale) : target_(std::move(t)), scale_(scale) {}
 
   bool Present(vr::VROverlayHandle_t overlay, const std::function<void(ui::Canvas &)> &draw) override {
-    draw(target_->Begin(1.0f));
+    draw(target_->Begin(scale_));
     if (!target_->End()) return false;
     TargetRgba(*target_, rgba_);
     vr::VROverlay()->SetOverlayRaw(overlay, rgba_.data(), (uint32_t)target_->Width(), (uint32_t)target_->Height(), 4);
@@ -162,14 +162,15 @@ class SoftSurface : public PageSurface {
  private:
   std::unique_ptr<ui::SoftTarget> target_;
   std::vector<uint8_t> rgba_;
+  float scale_ = 1.0f;
 };
 
 }  // namespace
 
-std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts) {
+std::unique_ptr<PageSurface> CreatePageSurface(const TextureSize &ts, float scale) {
   std::unique_ptr<ui::SoftTarget> t = ui::CreateSoftTarget(ts.width, ts.height);
   if (!t) return nullptr;
-  return std::make_unique<SoftSurface>(std::move(t));
+  return std::make_unique<SoftSurface>(std::move(t), scale);
 }
 
 bool ThumbnailRgba(std::vector<uint8_t> &rgba) {

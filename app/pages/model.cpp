@@ -180,6 +180,8 @@ void PageModel::ApplyMessage(const JVal &msg) {
   } else if (type == "status") {
     status = ParseStatus(msg);
     not_responding = false;
+    double t = N(&msg, "t");
+    if (Has(t)) history.AddStatus(t, status);
   } else if (type == "event") {
     EventLine e;
     double t = N(&msg, "t");
@@ -188,12 +190,46 @@ void PageModel::ApplyMessage(const JVal &msg) {
     e.text = S(&msg, "text");
     events.push_back(e);
     while (events.size() > kMaxEvents) events.pop_front();
+    history.AddEvent(e.code);
     if (e.code == "report.saved" || e.code == "report.failed") {
       report = e.code == "report.saved" ? Report::Saved : Report::Failed;
       const std::string path = S(Obj(msg, "fields"), "path");
       report_file = path.substr(path.find_last_of("/\\") + 1);
     }
   }
+}
+
+void History::AddStatus(double t, const StatusModel &st) {
+  if (!s.empty() && t < s.back().t) *this = History{};  // another clock: a new session
+  if (first_t < 0) first_t = t;
+  if (!s.empty() && t - s.back().t < 1.0) return;  // once a second
+  HistorySample e;
+  e.t = t;
+  e.aligned = st.state == "aligned";
+  e.median_deg = Has(st.median_deg) && e.aligned ? (float)st.median_deg : -1.0f;
+  e.sightings_per_s = Has(st.sightings_per_s) ? (float)st.sightings_per_s : 0.0f;
+  e.spots_per_s = Has(st.spots_per_s) ? (float)st.spots_per_s : 0.0f;
+  e.rtt_ms = Has(st.rtt_ms) ? (float)st.rtt_ms : 0.0f;
+  for (float &v : e.support) v = -1;
+  for (const StationInfo &si : st.stations) {
+    size_t j = 0;
+    while (j < serials.size() && serials[j] != si.serial) j++;
+    if (j == serials.size()) {
+      if (serials.size() >= (size_t)HistorySample::kStations) continue;
+      serials.push_back(si.serial);
+    }
+    e.support[j] = Has(si.support) ? (float)si.support : 0.0f;
+  }
+  s.push_back(e);
+  while (s.size() > kMax) s.pop_front();
+}
+
+void History::AddEvent(const std::string &code) {
+  if (code == "align.acquired") acquired++;
+  else if (code == "align.candidate_refused") refused++;
+  else if (code == "head.pose_break") pose_breaks++;
+  else if (code == "align.locked") locked++;
+  else if (code == "align.unlocked") unlocked++;
 }
 
 bool PageModel::ApplyMessage(const std::string &json_line) {
