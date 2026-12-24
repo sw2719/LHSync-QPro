@@ -7,7 +7,7 @@ LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking 
 program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
 PC finds the base stations among them and aligns lighthouse space to the headset.
 
-![LHSync QPro's Status tab: aligned, two base stations seen](docs/app.png)
+![LHSync QPro's Status tab: locked, two base stations seen](docs/app.png)
 
 ## Install
 
