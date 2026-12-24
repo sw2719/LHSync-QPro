@@ -217,6 +217,8 @@ Transform Engine::Tick(double now) {
   return x;
 }
 
+void Engine::SetLockAlignment(bool on) { impl_->core->SetLockAlignment(on); }
+
 void Engine::SetPaused(bool paused) {
   if (impl_->Recording()) impl_->RecordState(impl_->now.load(), "pause", PauseCommandLine(paused));
   impl_->paused = paused;
@@ -289,6 +291,7 @@ EngineStatus Engine::GetStatus(double now) {
 
   s.has = st.has_x;
   s.locked = st.locked;
+  s.align_locked = st.align_locked;
   s.paused = impl_->paused;
   s.yaw_deg = st.x[0] * kDeg;
   s.t = V3{st.x[1], st.x[2], st.x[3]};
@@ -659,6 +662,7 @@ void EngineCore::LayoutStep(const std::map<std::string, std::pair<V3, M3>> &raw,
     bad_since_ = tilt_since_ = -1;
     left_since_ = now;
     solver_.DropHeights();
+    solver_.Unlock("room_reset");
     frame_resets_++;
     emit_("room.reset", why);
     frame_.Update(raw);
@@ -1108,6 +1112,7 @@ Transform EngineCore::TickStep(double now) {
       }
     }
     if (have_applied_) solver_.SetShown(applied_);
+    solver_.SetLock(lock_on_);
     StepStat st = solver_.Step(now);
     bool reset = solver_.resets() != resets_seen_;
     if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }
@@ -1332,6 +1337,7 @@ EngineCore::Status EngineCore::GetStatus(double now) {
   s.n = st.n;
   s.med = st.has_med ? st.med : -1;
   s.locked = s.has_x && locked_;
+  s.align_locked = s.locked && solver_.locked();
   s.locked_for = lock_time_ >= 0 ? now - lock_time_ : -1;
   if (s.has_x && have_applied_) {
     V3 hp{0, 1.5, 0};

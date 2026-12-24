@@ -209,7 +209,8 @@ bool Solver::Acquire(double now, X4 &best, int &bs, int &tight) {
     }
   }
   if (!have || (refusing && refused_sa_ > bs)) return false;  // Realign: another candidate needs the refused one's support
-  CheckMirror(best, bs, S, Z, r, t, now);
+  if (locked_) acq_forced_ = acq_wait_ = false;  // a mirror is over kLockApart off: not taken while locked
+  else CheckMirror(best, bs, S, Z, r, t, now);
   if (acq_wait_) return false;
   acq_x_ = best; has_acq_x_ = true;
   std::vector<int> c;

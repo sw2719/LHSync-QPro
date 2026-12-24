@@ -34,7 +34,7 @@ int Usage() {
   fprintf(stderr,
           "usage: lhsync_replay <recording> [--legacy-calib <file>] [--dir <folder>] [--out <file>] [--xf <file>]\n"
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
-          "                     [--learn-timing]\n"
+          "                     [--learn-timing] [--no-lock]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
@@ -413,7 +413,7 @@ bool ScanMeta(FILE *f, JVal &meta) {
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--list-headsets") == 0) return ListHeadsets();
   std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp;
-  bool gravity = false, learn_timing = false;
+  bool gravity = false, learn_timing = false, no_lock = false;
   double start = 0, stop = INFINITY;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
@@ -427,6 +427,7 @@ int main(int argc, char **argv) {
     else if (a == "--metrics" && i + 1 < argc) metricsp = argv[++i];
     else if (a == "--gravity") gravity = true;
     else if (a == "--learn-timing") learn_timing = true;
+    else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
     else if (a == "--start" && i + 1 < argc) start = atof(argv[++i]);
     else if (a == "--stop" && i + 1 < argc) stop = atof(argv[++i]);
     else if (a.size() > 2 && a.compare(0, 2, "--") == 0) return Usage();
@@ -470,6 +471,7 @@ int main(int argc, char **argv) {
             cfg.learn_timing, cfg.arrival_clock, cfg.learn_grid, cfg.per_headset_state);
   if (learn_timing) cfg.learn_timing = true;
   Engine engine(cfg, sink);
+  engine.SetLockAlignment(!no_lock);
   std::unique_ptr<ReplayMetrics> metrics;
   if (!metricsp.empty() && EngineProbe::Last()) metrics.reset(new ReplayMetrics(EngineProbe::Last()));
   sink.metrics = metrics.get();

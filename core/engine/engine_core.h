@@ -93,6 +93,7 @@ class EngineCore {
     gravity_on_ = on;
   }
   void SetPaused(bool p) { paused_ = p; }
+  void SetLockAlignment(bool on) { lock_on_ = on; }  // the alignment lock (kLockAfter), applied at the next step
   // Drops the sightings, the alignment, the applied transform, the kept height and the headset's saved alignment.
   void Realign();
   // Realign, and drops the stations, the reference frame, its level and the measured station places; deletes room.json.
@@ -100,6 +101,7 @@ class EngineCore {
   // Status.
   struct Status {
     bool has_x = false, locked = false, cond = false, timing_learned = false;
+    bool align_locked = false;  // the alignment lock is on (Solver::locked)
     X4 x{};
     double med = -1, pose_delay = 0, rtt = 0, cam_fps = 0, spot_rate = 0, sight_rate = 0, lag_cm = 0, locked_for = -1;
     int head_still = 0;  // 1: still for 2 s; 2: frozen (kFrozen s while lamp spots move)
@@ -191,6 +193,7 @@ class EngineCore {
   std::atomic<bool> settled_{true};  // false: camera spots are counted as unsettled and not used
   std::map<std::string, V3> saved_stations_;  // saved station positions in headset space (state.json)
   bool seeded_ = false, have_applied_ = false, paused_ = false, locked_ = false;
+  std::atomic<bool> lock_on_{true};
   X4 applied_{};
   double last_step_ = 0, last_save_ = 0, last_timing_ = 0, last_level_ = 0, lock_time_ = -1;
   double level_read_ = -1e9;  // time of LevelStep's last reading

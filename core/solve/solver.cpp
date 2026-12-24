@@ -26,9 +26,40 @@ void Solver::Reset(const X4 &x) {
   has_unc_ = false;
   id_said_.clear();
   last_id_ = -1e18;  // a new alignment: its stations' rotor periods are checked at the next step
+  id_ok_ = id_bad_ = false;
+  if (!locked_) lock_since_ = -1;  // a locked alignment only moves nearer than kLockApart: it stays locked
+}
+
+void Solver::Unlock(const char *reason) {
+  if (locked_) emit_("align.unlocked", {FStr("reason", reason)});
+  locked_ = false;
+  lock_since_ = net_since_ = -1;
+  net_in_ = net_view_ = 0;
+}
+
+int Solver::StationsInView(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, double t0) {
+  if (!in_image_) return 0;
+  std::vector<CamFrame> fr;
+  {
+    std::lock_guard<std::mutex> g(m_);
+    for (auto &f : frames_)
+      if (f.t >= t0) fr.push_back(f);
+  }
+  std::vector<V3> P, Zq;
+  Predict(x, S, Z, P, Zq);
+  int n = 0;
+  for (auto &f : fr)
+    for (size_t k = 0; k < S.size(); k++) {
+      V3 U = P[k] - f.o;
+      double d = norm(U);
+      n += dot(U, Zq[k]) >= 0.2 * d && in_image_(f.cam, T(f.R) * (U * (1 / d)));
+    }
+  return n;
 }
 
 void Solver::Clear() {
+  Unlock("cleared");
+  id_ok_ = id_bad_ = false;
   std::lock_guard<std::mutex> g(m_);
   rt_.clear(); rg_.clear(); ro_.clear(); rd_.clear(); rc_.clear(); rb_.clear(); ra_.clear();
   frames_.clear();
@@ -143,6 +174,7 @@ bool Solver::KeptHeight(const std::map<int, double> &held, double &h) {
 
 // The stations moved at t: sightings before it are not used, the next step runs an acquisition.
 void Solver::StationsMoved(double t) {
+  Unlock("stations_moved");
   brk_ = since_ = std::max(since_, t);
   last_acq_ = -1e18;
   has_acq_x_ = false;
@@ -187,6 +219,7 @@ void Solver::Carry(double t, double yaw, V3 T) {
 }
 
 void Solver::PoseBreak(double t) {
+  Unlock("pose_break");
   StationsMoved(t);
   DropHeights();  // how far the headset space moved up is unknown
 }
@@ -359,8 +392,32 @@ StepStat Solver::Step(double /*now*/) {
     }
     dot_ = v;
   }
+  // Every station holds the alignment (kHeldN) for kLockAfter: it is locked.
+  int held = 0;
+  for (auto &kv : st.per) held += kv.second >= kHeldN;
+  if (lock_on_ && has_x_ && !locked_) {
+    bool ok = st.cond && st.has_per && held == (int)S.size() && !id_bad_ && (S.size() >= 3 || (S.size() == 2 && id_ok_));
+    if (!ok) lock_since_ = -1;
+    else if (lock_since_ < 0) lock_since_ = now;
+    else if (now - lock_since_ >= kLockAfter) {
+      locked_ = true;
+      net_since_ = -1;
+      emit_("align.locked", {FNum("yaw_deg", x_[0] * kDeg, 2), FNum("held_s", kLockAfter, 0),
+                             FNum("apart_max_m", kLockApart, 1)});
+    }
+  }
   if (now - last_acq_ > (locked ? kAcqEveryLocked : kAcqEvery)) {
     last_acq_ = now;
+    if (locked_ && has_x_) {  // the safety net: is the locked alignment blind? (kNetWin)
+      double t0 = std::max(now - kNetWin, since_);
+      std::vector<int> c;
+      Support(x_, S, Z, Bright(GetRays(t0)), INLIER, c);
+      net_in_ = 0;
+      for (int v : c) net_in_ += v;
+      net_view_ = StationsInView(x_, S, Z, t0);
+      if (net_in_ > kNetIn || net_view_ < kNetView) net_since_ = -1;
+      else if (net_since_ < 0) net_since_ = now;
+    }
     X4 xa;
     int sa, tight;
     bool got = Acquire(now, xa, sa, tight);
@@ -406,7 +463,36 @@ StepStat Solver::Step(double /*now*/) {
       bool back = off_c && !off_a;
       bool wins = back ? (sa >= k * ACQ || tight >= k * TIGHT_N) && sa > kBeat * cur + kBeatMargin
                        : enough && (sa > kBeat * cur + kBeatMargin || acq_forced_);
+      // The held fit (kHeldN): with every station holding the current fit, a far candidate needs the worn devices for
+      // it. A pose break, a station seen too little, a fit back at the kept height or two stations: as before.
+      bool holds = far && !back && fav != 1 && S.size() >= 3 && held == (int)S.size();
+      // Locked: a candidate moving a station over kLockApart isn't taken, unless the safety net lets go (the locked
+      // alignment blind for kNetFor s while this one wins).
+      bool far_lock = locked_ && Apart(xa, x_, S) > kLockApart;
+      if (far_lock && wins && net_since_ >= 0 && now - net_since_ >= kNetFor) {
+        emit_("align.unlocked", {FStr("reason", "blind"), FNum("blind_s", now - net_since_, 0), FInt("in_view", net_view_),
+                                 FInt("seen", net_in_), FNum("yaw_deg", xa[0] * kDeg, 1)});
+        Unlock("blind");
+        far_lock = false;
+      }
       if (!wins) {
+      } else if (far_lock) {
+        if (now - kept_said_ > kRefusedSayEvery) {
+          kept_said_ = now;
+          emit_("align.candidate_refused", {FNum("yaw_deg", xa[0] * kDeg, 1), FInt("support", sa),
+                                            FInt("current_support", cur), FStr("reason", "locked"),
+                                            FNum("apart_m", Apart(xa, x_, S), 2), FInt("in_view", net_view_),
+                                            FInt("seen", net_in_)});
+        }
+      } else if (holds) {
+        if (now - kept_said_ > kRefusedSayEvery) {
+          kept_said_ = now;
+          std::string per;
+          for (auto &kv : st.per) per += Fmt("%s%d", per.empty() ? "" : "/", kv.second);
+          emit_("align.candidate_refused", {FNum("yaw_deg", xa[0] * kDeg, 1), FInt("support", sa),
+                                            FInt("current_support", cur), FStr("reason", "held"),
+                                            FStr("sightings", per)});
+        }
       } else if (now < refused_until_ && Apart(xa, refused_x_, S) < kRefuseNear) {
         if (now - kept_said_ > kRefusedSayEvery) {
           kept_said_ = now;

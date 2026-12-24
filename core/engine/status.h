@@ -58,6 +58,7 @@ struct EngineStatus {
   // Alignment.
   bool has = false;        // an alignment exists; lighthouse devices are placed with it
   bool locked = false;     // two stations have 10 fitting sightings each, or had and one still has
+  bool align_locked = false;  // the alignment lock is on (LHSync QPro): far candidates aren't taken
   bool paused = false;
   double yaw_deg = 0;      // reference frame to headset space
   V3 t;                    // m

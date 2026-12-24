@@ -202,6 +202,8 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
   for (size_t n = 0; n < N; n++)
     if (cur.is[n] != (int)cur.at[n]) moved.push_back(n);
   if (!moved.empty() && cur.gain > kSwapGain) {
+    id_ok_ = false;
+    id_bad_ = true;
     // The places whose sightings name a rotor by kNamed over the others. Fewer than two such: every scored place as named.
     std::vector<char> clear(N, 0);
     for (size_t n = 0; n < N; n++) {
@@ -290,6 +292,7 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
       g.insert(g.end(), {FNum("yaw_deg", xs[0] * kDeg, 2), FNum("tx_m", xs[1], 3), FNum("ty_m", xs[2], 3),
                          FNum("tz_m", xs[3], 3), FInt("support", sw), FInt("current_support", sc)});
       emit_("identity.switched", g);
+      Unlock("mixed_up");
       Reset(xs);
       has_acq_x_ = false;
     }
@@ -306,6 +309,8 @@ void Solver::CheckIdentity(double now, const std::vector<std::string> &keys, con
       alt = std::max(alt, g);
     }
   if (N >= 2 && alt < -kSwapGain) {
+    id_ok_ = true;
+    id_bad_ = false;
     std::string who;
     for (size_t n = 0; n < N; n++) who += (n == 0 ? "" : ",") + keys[u[cur.at[n]]];
     say("ok " + who, "identity.ok", {FStr("stations", who), FNum("margin", -alt, 2)});

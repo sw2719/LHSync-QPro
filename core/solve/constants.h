@@ -98,6 +98,27 @@ constexpr double kBodyCorr = 0.2;   // correlation
 constexpr double kMotionMoved = 1.0;  // m. Head path Solver::MotionDenies needs.
 constexpr double kMotionCorr = 0.6;   // correlation at the best yaw it needs.
 
+// The held fit (LHSync QPro): a fit every station holds, three or more, each with kHeldN sightings within INLIER over
+// WIN, gives way to a candidate over kFar off it only when the worn or held devices favour that one. The thinned support
+// is the last ACQ_WIN s from distinct head cells: a head that sat still for it leaves a fit three stations held for
+// minutes a handful (4 and 5 in a lit session, against 16 and 20 for a wrong fit on lamps, 7 of them tight).
+constexpr int kHeldN = 100;
+// The alignment lock (LHSync QPro; the setting lock_alignment). Within a session a correct alignment moves the stations a
+// few cm (8.5 cm at most over 8 h of sessions), and a wrong one that got taken moved them metres (mirrors, the stations at
+// each other's places) or 0.95 m (a turn about one station). An alignment every station holds (kHeldN) for kLockAfter s
+// is locked: a candidate that moves a station over kLockApart isn't taken, and the mirror check doesn't run. Three
+// stations or more: unless their rotors say they're mixed up; two: only once their rotors say they're the right way
+// round. A pose break that isn't carried, the stations moving, Realign, a room reset and the rotor check switching
+// mixed-up stations unlock it; a carried jump keeps it (the alignment moves with the headset space). The safety net,
+// for a move nothing told: the locked alignment has been blind for kNetFor s, and a far candidate wins whose stations
+// aren't mixed up. Blind: over the last kNetWin s it put the stations in the cameras' view in kNetView short frames or
+// more (a station frame each), and kNetIn sightings or fewer were within INLIER of them.
+constexpr double kLockAfter = 120.0;  // s
+constexpr double kLockApart = 0.3;    // m
+constexpr double kNetWin = 20.0;      // s
+constexpr double kNetFor = 20.0;      // s
+constexpr int kNetIn = 3;
+constexpr int kNetView = 150;
 // The kept height: the time the locked and pinned fit held each height (kHeightBin steps).
 constexpr double kHeightBin = 0.05;    // m
 constexpr double kHeightTol = 0.2;     // m

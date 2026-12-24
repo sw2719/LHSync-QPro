@@ -266,6 +266,7 @@ struct Service::Impl : HostPoseSink, EventSink {
     engine_cfg.data_dir = data_dir;
     engine = std::make_unique<Engine>(engine_cfg, *this);
     engine->SetRecorder(&recorder);
+    engine->SetLockAlignment(settings.lock_alignment);
     gravity = std::make_unique<GravityFilter>(data_dir, this);
     gravity->SetRecord([this](double t, const std::string &line) { recorder.Write(t, line); });
     gravity->SetTimeText([] { return LocalTimeText(); });
@@ -783,6 +784,7 @@ struct Service::Impl : HostPoseSink, EventSink {
       else link->SetRelay(false, have_relay_key ? &relay_key : nullptr);
     }
     settings_level_ = settings.level_with_imu;
+    engine->SetLockAlignment(settings.lock_alignment);
     if (key == "record_sessions" && settings.record_sessions && sessions_seen > 0 && !recorder.recording())
       StartRecording(nullptr);
     return true;

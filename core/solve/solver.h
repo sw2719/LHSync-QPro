@@ -96,6 +96,13 @@ class Solver {
     refused_wins_ = 0;
   }
   void DropRefusal() { refused_until_ = -1e18; }
+  // The alignment lock (kLockAfter). Off also unlocks.
+  void SetLock(bool on) {
+    lock_on_ = on;
+    if (!on) Unlock("off");
+  }
+  void Unlock(const char *reason);
+  bool locked() const { return locked_; }
   StepStat Step(double now);
   bool has_x() const { return has_x_; }
   size_t rays() const { std::lock_guard<std::mutex> g(m_); return rt_.size(); }
@@ -185,6 +192,14 @@ class Solver {
   // The alignment and held heights before the last carried jump, until the carried fit has inliers after it.
   bool has_unc_ = false;
   X4 unc_x_{};
+  // The alignment lock: on (the setting), locked, the stations named by their own rotors under the current alignment or
+  // by others' (since the last new alignment), since when every condition to lock has held, since when the locked
+  // alignment has been blind (the safety net), and what it last saw.
+  bool lock_on_ = true, locked_ = false, id_ok_ = false, id_bad_ = false;
+  double lock_since_ = -1, net_since_ = -1;
+  int net_in_ = 0, net_view_ = 0;
+  // Short frames since t0 that had a station in view where x puts it (a station frame each).
+  int StationsInView(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, double t0);
   std::map<int, double> unc_h_;
   double unc_t_ = 0;
 
