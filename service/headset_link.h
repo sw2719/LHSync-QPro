@@ -108,6 +108,9 @@ class HeadsetLink {
   bool RequestUpdate(std::string *error);
   // Controller relay: with wanted and a key, a part whose hello says input=1 gets the relay hello; key nullptr: no key.
   void SetRelay(bool wanted, const RelayKey *key);
+  // LHSync QPro: ask the headset part for its front cameras' short frames ("O front 1"; G lines). Sent at connect and
+  // when this changes; a part that can't search them ignores the line.
+  void SetFrontCameras(bool wanted) { front_wanted_ = wanted; }
   // Sends one relay line (text without code and line feed) from any thread; false unless the part answered "K 1" and
   // the line was written.
   bool SendRelay(const std::string &text);
@@ -121,7 +124,7 @@ class HeadsetLink {
   Engine &engine_;
   EventSink &events_;
   std::thread th_;
-  std::atomic<bool> run_{false}, wanted_{false}, drop_{false}, update_wanted_{false};
+  std::atomic<bool> run_{false}, wanted_{false}, drop_{false}, update_wanted_{false}, front_wanted_{false};
   mutable std::mutex m_;
   HeadsetRegistry registry_;
   std::vector<std::string> hosts_;

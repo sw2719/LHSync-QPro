@@ -353,6 +353,7 @@ bool HeadsetLink::Session(const HeadsetCandidate &c, size_t others) {
   uint32_t seq = 0;
   std::string cur_id = c.id;
   double next_ping = 0, last_rx = start, last_stats = -1e18;
+  bool front_sent = false;  // LHSync QPro: this connection was asked for the front cameras
   const char *end_reason = "stopped";
   std::vector<char> buf(kReadBytes);
   // The part's fault ended; the status error is again a calibration payload not used, or none.
@@ -395,6 +396,14 @@ bool HeadsetLink::Session(const HeadsetCandidate &c, size_t others) {
         end_reason = "write_failed";
         break;
       }
+    }
+    if (const bool fw = front_wanted_; fw != front_sent) {  // right after connect, and when the setting changes
+      front_sent = fw;
+      if (!Write(fw ? "O front 1\n" : "O front 0\n")) {
+        end_reason = "write_failed";
+        break;
+      }
+      Emit("link.front_cameras", {FBool("asked", fw)});
     }
     if (update_wanted_.exchange(false) && !Write(std::string(kUpdateRequest) + "\n")) {
       end_reason = "write_failed";

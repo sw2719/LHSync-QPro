@@ -62,6 +62,7 @@ void Solver::Clear() {
   id_ok_ = id_bad_ = false;
   std::lock_guard<std::mutex> g(m_);
   rt_.clear(); rg_.clear(); ro_.clear(); rd_.clear(); rc_.clear(); rb_.clear(); ra_.clear();
+  ft_.clear(); fo_.clear(); fd_.clear(); fc_.clear();
   frames_.clear();
   has_x_ = has_anchor_ = has_acq_x_ = false;
   x_ = anchor_ = acq_x_ = X4{};
@@ -133,6 +134,32 @@ void Solver::SetStation(const std::string &serial, V3 p, const M3 &R) {
   S_[serial] = {p, R};
 }
 
+void Solver::AddFront(double t, V3 o, V3 d, int cam) {
+  std::lock_guard<std::mutex> g(m_);
+  ft_.push_back(t); fo_.push_back(o); fd_.push_back(d); fc_.push_back(cam);
+}
+
+Rays Solver::GetFront(double t0) {
+  std::lock_guard<std::mutex> g(m_);
+  if (!ft_.empty() && ft_.front() < ft_.back() - kKeep) {
+    size_t j = std::lower_bound(ft_.begin(), ft_.end(), ft_.back() - kKeep) - ft_.begin();
+    ft_.erase(ft_.begin(), ft_.begin() + j);
+    fo_.erase(fo_.begin(), fo_.begin() + j);
+    fd_.erase(fd_.begin(), fd_.begin() + j);
+    fc_.erase(fc_.begin(), fc_.begin() + j);
+  }
+  Rays r;
+  size_t j = std::lower_bound(ft_.begin(), ft_.end(), t0) - ft_.begin();
+  r.T.assign(ft_.begin() + j, ft_.end());
+  r.O.assign(fo_.begin() + j, fo_.end());
+  r.D.assign(fd_.begin() + j, fd_.end());
+  r.C.assign(fc_.begin() + j, fc_.end());
+  r.G.assign(r.T.size(), std::numeric_limits<double>::quiet_NaN());
+  r.B.assign(r.T.size(), 2);
+  r.A.assign(r.T.size(), 0.0f);
+  return r;
+}
+
 Rays Solver::GetRays(double t0) {
   std::lock_guard<std::mutex> g(m_);
   if (!rt_.empty() && rt_.front() < rt_.back() - kKeep) {
@@ -197,6 +224,11 @@ void Solver::Carry(double t, double yaw, V3 T) {
       if (f.t < t) {
         f.o = J * f.o + T;
         f.R = J * f.R;
+      }
+    for (size_t i = 0; i < ft_.size(); i++)
+      if (ft_[i] < t) {
+        fo_[i] = J * fo_[i] + T;
+        fd_[i] = J * fd_[i];
       }
   }
   if (has_x_) {
@@ -315,14 +347,35 @@ StepStat Solver::Step(double /*now*/) {
         st.jump = true;
         r = GetRays(since_);
       }
-      FitR f = Fit(x_, S, Z, r, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
+      // LHSync QPro: the front cameras' dots (AddFront) join the running fit and its support here, only those within
+      // INLIER of a station where the fit puts it; the jump check above and the drift meter don't see them
+      Rays rf = r;
+      {
+        Rays fr = GetFront(std::max(since_, now - WIN));
+        for (size_t n = 0; n < fr.size(); n++) {
+          int kk; double a;
+          Nearest(P, Zq, fr.O[n], fr.D[n], kk, a);
+          if (!(a < INLIER)) continue;
+          rf.T.push_back(fr.T[n]); rf.O.push_back(fr.O[n]); rf.D.push_back(fr.D[n]); rf.G.push_back(fr.G[n]);
+          rf.C.push_back(fr.C[n]); rf.B.push_back(fr.B[n]); rf.A.push_back(fr.A[n]);
+        }
+      }
+      FitR f = Fit(x_, S, Z, rf, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
       if (f.ok) {
         x_ = f.x;
         if (f.cond || !has_anchor_) { anchor_ = f.x; has_anchor_ = true; }
       }
       st.cond = f.cond;
       std::vector<int> cnt;
-      Support(x_, S, Z, r, INLIER, cnt);
+      Support(x_, S, Z, rf, INLIER, cnt);
+      for (size_t n = r.size(); n < rf.size(); n++) {  // the front dots' last sightings, after the side cameras'
+        int kk; double a;
+        Nearest(P, Zq, rf.O[n], rf.D[n], kk, a);
+        if (a < INLIER) {
+          double &l = st.last[keys[kk]];
+          l = std::max(l, rf.T[n]);
+        }
+      }
       Predict(x_, S, Z, P, Zq);
       std::vector<double> in;
       std::vector<std::vector<double>> near(S.size());

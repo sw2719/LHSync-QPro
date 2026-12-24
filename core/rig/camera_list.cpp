@@ -52,7 +52,8 @@ bool ParseCameraList(const JVal &cams, CameraRig &rig, std::string *error) {
     for (int j = 0; j < 6; j++) k.lens.k[j] = dc[j];
     k.lens.p[0] = dc[6];
     k.lens.p[1] = dc[7];
-    k.ir_scale = sensor && sensor->t == JVal::Str && sensor->s == "OV7251" ? kIrScale : 1.0;
+    // LHSync QPro: the Quest Pro's front cameras (OG01A) too: their dots came out 0.432% further out than the calibration
+    k.ir_scale = sensor && sensor->t == JVal::Str && (sensor->s == "OV7251" || sensor->s == "OG01A") ? kIrScale : 1.0;
     k.valid = true;
     rig.cams[i] = k;
     n++;

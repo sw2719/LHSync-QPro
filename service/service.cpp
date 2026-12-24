@@ -289,6 +289,8 @@ struct Service::Impl : HostPoseSink, EventSink {
     lc.fast_for_s = opt.search_fast_for_s;
     link = std::make_unique<HeadsetLink>(lc, *engine, *this);
     link->SetHosts(settings.hosts);
+    link->SetFrontCameras(settings.front_cameras);  // LHSync QPro
+    engine->SetFrontCameras(settings.front_cameras);
     relay = std::make_unique<ControllerRelay>(host, *link);
     recorder.SetMeta(Now(), MetaJson(LinkStatus()));
     if (settings.controller_relay) {
@@ -779,6 +781,8 @@ struct Service::Impl : HostPoseSink, EventSink {
     Emit("settings.changed",
          {FStr("key", key), FStr("value", key == "hosts" ? Fmt("%d entries", (int)settings.hosts.size()) : JWrite(value))});
     link->SetHosts(settings.hosts);
+    link->SetFrontCameras(settings.front_cameras);
+    engine->SetFrontCameras(settings.front_cameras);
     if (key == "controller_relay") {
       if (settings.controller_relay) UseRelayKey();
       else link->SetRelay(false, have_relay_key ? &relay_key : nullptr);

@@ -218,6 +218,7 @@ Transform Engine::Tick(double now) {
 }
 
 void Engine::SetLockAlignment(bool on) { impl_->core->SetLockAlignment(on); }
+void Engine::SetFrontCameras(bool on) { impl_->core->SetFrontCameras(on); }
 
 void Engine::SetPaused(bool paused) {
   if (impl_->Recording()) impl_->RecordState(impl_->now.load(), "pause", PauseCommandLine(paused));

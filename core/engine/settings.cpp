@@ -23,6 +23,7 @@ const BoolKey kBools[] = {
     {"check_updates", &Settings::check_updates},
     {"controller_relay", &Settings::controller_relay},
     {"lock_alignment", &Settings::lock_alignment},
+    {"front_cameras", &Settings::front_cameras},
 };
 
 void Invalid(EventSink *events, int line) {
@@ -39,7 +40,7 @@ std::string SettingsJson(const Settings &s) {
   w.Key("level_with_imu").Bool(s.level_with_imu).Key("hide_unplaced").Bool(s.hide_unplaced);
   w.Key("record_sessions").Bool(s.record_sessions).Key("show_window_on_start").Bool(s.show_window_on_start);
   w.Key("check_updates").Bool(s.check_updates).Key("controller_relay").Bool(s.controller_relay);
-  w.Key("lock_alignment").Bool(s.lock_alignment).EndObject();
+  w.Key("lock_alignment").Bool(s.lock_alignment).Key("front_cameras").Bool(s.front_cameras).EndObject();
   return w.str();
 }
 

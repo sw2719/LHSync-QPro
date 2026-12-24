@@ -34,7 +34,7 @@ int Usage() {
   fprintf(stderr,
           "usage: lhsync_replay <recording> [--legacy-calib <file>] [--dir <folder>] [--out <file>] [--xf <file>]\n"
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
-          "                     [--learn-timing] [--no-lock]\n"
+          "                     [--learn-timing] [--no-lock] [--front]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
@@ -266,7 +266,7 @@ void RunFormat1(FILE *f, Replay &r, const std::function<void(double)> &on_first,
       }
     } else if (kind == 'S') {
       station(rest, pc);
-    } else if (kind == 'F') {
+    } else if (kind == 'F' || kind == 'G') {  // G: a front camera's short frame (LHSync QPro)
       if (ParseFrame(line.c_str() + (rest - 2 - line.c_str()), frame)) r.engine.OnCameraFrame(pc, frame);
     } else if (kind == 'B') {
       int dev;
@@ -332,7 +332,7 @@ bool RunFormat2(FILE *f, Replay &r, const std::function<void(double)> &on_first,
       else r.engine.ResetRoom();
       continue;
     }
-    if (kind != 'P' && kind != 'F' && kind != 'Q' && kind != 'S' && kind != 'B' && kind != 'T') continue;
+    if (kind != 'P' && kind != 'F' && kind != 'G' && kind != 'Q' && kind != 'S' && kind != 'B' && kind != 'T') continue;
     // A station snapshot set before the engine's first input has the time stamp 0: it does not start the clock.
     bool unstamped = kind == 'S' && pc == 0 && !r.started;
     if (!r.started && !unstamped) {
@@ -344,7 +344,7 @@ bool RunFormat2(FILE *f, Replay &r, const std::function<void(double)> &on_first,
     V3 p;
     if (kind == 'P') {
       if (ParsePoseLine(rest, q, p)) r.engine.OnHeadPose(pc, q, p);
-    } else if (kind == 'F') {
+    } else if (kind == 'F' || kind == 'G') {
       if (ParseFrame(rest - 2, frame)) r.engine.OnCameraFrame(pc, frame);
     } else if (kind == 'Q') {
       double a, b, h;
@@ -413,7 +413,7 @@ bool ScanMeta(FILE *f, JVal &meta) {
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--list-headsets") == 0) return ListHeadsets();
   std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp;
-  bool gravity = false, learn_timing = false, no_lock = false;
+  bool gravity = false, learn_timing = false, no_lock = false, front = false;
   double start = 0, stop = INFINITY;
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
@@ -428,6 +428,7 @@ int main(int argc, char **argv) {
     else if (a == "--gravity") gravity = true;
     else if (a == "--learn-timing") learn_timing = true;
     else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
+    else if (a == "--front") front = true;      // LHSync QPro: the front cameras' G lines are used
     else if (a == "--start" && i + 1 < argc) start = atof(argv[++i]);
     else if (a == "--stop" && i + 1 < argc) stop = atof(argv[++i]);
     else if (a.size() > 2 && a.compare(0, 2, "--") == 0) return Usage();
@@ -472,6 +473,7 @@ int main(int argc, char **argv) {
   if (learn_timing) cfg.learn_timing = true;
   Engine engine(cfg, sink);
   engine.SetLockAlignment(!no_lock);
+  engine.SetFrontCameras(front);
   std::unique_ptr<ReplayMetrics> metrics;
   if (!metricsp.empty() && EngineProbe::Last()) metrics.reset(new ReplayMetrics(EngineProbe::Last()));
   sink.metrics = metrics.get();

@@ -87,6 +87,7 @@ LineKind KindOf(const std::string &line) {
     case 'H': return LineKind::Hello;
     case 'C': return LineKind::Calibration;
     case 'F': return LineKind::Frame;
+    case 'G': return LineKind::Frame;  // LHSync QPro: a front camera's short frame
     case 'P': return LineKind::Ping;
     case 'Q': return LineKind::Pong;
     case 'T': return LineKind::Text;
@@ -218,12 +219,16 @@ std::string FormatCalibrationHeader(const CalibrationHeader &c) {
 }
 
 bool ParseFrame(const char *line, CameraFrame &out) {
-  if (line[0] != 'F' || line[1] != ' ') return false;
+  const bool front = line[0] == 'G';  // LHSync QPro: a front camera's short frame, its spots with a contrast
+  if ((line[0] != 'F' && !front) || line[1] != ' ') return false;
   int cam, nb;
   unsigned k;
   long long tus;
   int mean, off = 0;
-  if (sscanf(line, "F %d %u %lld %d %d%n", &cam, &k, &tus, &mean, &nb, &off) < 5) return false;
+  if (sscanf(line + 1, " %d %u %lld %d %d%n", &cam, &k, &tus, &mean, &nb, &off) < 5) return false;
+  if (front && nb < 0) return false;
+  off += 1;
+  out.front = front;
   out.cam = cam;
   out.seq = k;
   out.t_us = (int64_t)tus;
@@ -232,20 +237,24 @@ bool ParseFrame(const char *line, CameraFrame &out) {
   out.spots.clear();
   const char *s = line + off;
   for (int i = 0; i < nb; i++) {
-    int x10, y10, npx, peak, used = 0;
-    if (sscanf(s, " %d %d %d %d%n", &x10, &y10, &npx, &peak, &used) < 4) break;
+    int x10, y10, npx, peak, con = 0, used = 0;
+    if ((front ? sscanf(s, " %d %d %d %d %d%n", &x10, &y10, &npx, &peak, &con, &used)
+               : sscanf(s, " %d %d %d %d%n", &x10, &y10, &npx, &peak, &used)) < (front ? 5 : 4))
+      break;
     s += used;
-    out.spots.push_back({x10, y10, npx, peak});
+    out.spots.push_back({x10, y10, npx, peak, con});
   }
   return true;
 }
 
 std::string FormatFrame(const CameraFrame &f) {
   char buf[96];
-  snprintf(buf, sizeof buf, "F %d %u %lld %d %d", f.cam, f.seq, (long long)f.t_us, f.mean10, f.nblobs);
+  snprintf(buf, sizeof buf, "%c %d %u %lld %d %d", f.front ? 'G' : 'F', f.cam, f.seq, (long long)f.t_us, f.mean10,
+           f.nblobs);
   std::string s = buf;
   for (const Spot &p : f.spots) {
-    snprintf(buf, sizeof buf, " %d %d %d %d", p.x10, p.y10, p.npx, p.peak);
+    if (f.front) snprintf(buf, sizeof buf, " %d %d %d %d %d", p.x10, p.y10, p.npx, p.peak, p.contrast);
+    else snprintf(buf, sizeof buf, " %d %d %d %d", p.x10, p.y10, p.npx, p.peak);
     s += buf;
   }
   return s;

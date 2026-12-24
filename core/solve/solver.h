@@ -74,6 +74,12 @@ class Solver {
   void Replace(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
                const std::vector<double> &G, const std::vector<int> &C, const std::vector<char> &B,
                const std::vector<float> &A);  // replaces the rays at or after from
+  // LHSync QPro: a front camera's dot, kept apart from Add's rays. Only Step's running fit and its support take them, and
+  // only within INLIER of a station where the current fit puts it: they can hold or nudge a fit, never start, replace
+  // or flip one (acquisition, the mirror, jump, rotor and layout checks, the level and the timing never see them). The
+  // Quest Pro's front cameras catch a station's faint dot in about half their short frames while it's within ~45 deg of
+  // their axis, mostly where no side camera has it in view (straight ahead, lying back).
+  void AddFront(double t, V3 o, V3 d, int cam);
   void SetStation(const std::string &serial, V3 p, const M3 &R);
   void SetChannel(const std::string &serial, int channel);
   void SetFramePeriod(double p) { frame_p_ = p; }  // s between short frames
@@ -204,6 +210,10 @@ class Solver {
   double unc_t_ = 0;
 
   Rays GetRays(double t0);
+  std::vector<double> ft_;  // AddFront's dots: time, origin, direction, camera (under m_)
+  std::vector<V3> fo_, fd_;
+  std::vector<int> fc_;
+  Rays GetFront(double t0);  // B 2: a front dot; no frame time or solid angle
   void Support(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, const Rays &r, double gate, std::vector<int> &cnt) const;
   static int Score(const std::vector<int> &c);
   static void Cells(const Rays &r, const std::vector<char> &use, std::vector<int> &cnt);

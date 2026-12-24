@@ -94,6 +94,8 @@ class EngineCore {
   }
   void SetPaused(bool p) { paused_ = p; }
   void SetLockAlignment(bool on) { lock_on_ = on; }  // the alignment lock (kLockAfter), applied at the next step
+  // LHSync QPro: the front cameras' dots (G lines) are used to hold the running fit (Solver::AddFront)
+  void SetFrontCameras(bool on) { front_on_ = on; }
   // Drops the sightings, the alignment, the applied transform, the kept height and the headset's saved alignment.
   void Realign();
   // Realign, and drops the stations, the reference frame, its level and the measured station places; deletes room.json.
@@ -194,6 +196,7 @@ class EngineCore {
   std::map<std::string, V3> saved_stations_;  // saved station positions in headset space (state.json)
   bool seeded_ = false, have_applied_ = false, paused_ = false, locked_ = false;
   std::atomic<bool> lock_on_{true};
+  std::atomic<bool> front_on_{false};
   // LHSync QPro: the fit has pinned every DOF since it was last taken anew; while it doesn't now, the applied alignment
   // holds (one station seen from a still head lets the fit slide along what it can't see, and the devices with it)
   bool pinned_ = false, hold_ = false;
@@ -211,7 +214,7 @@ class EngineCore {
   std::map<int, std::vector<std::pair<double, double>>> prev_big_;  // under net_: each camera's last steady lights
   long img_moved_ = 0, img_still_ = 0;  // under net_: of those, moved and still while the head pose is still
   // Under net_: short frames waiting for their head pose (kPoseWait), in arrival order.
-  struct Shot { double pc, t, hg, grid_pc; int cam; bool have_lag; std::vector<Spot> bl; };
+  struct Shot { double pc, t, hg, grid_pc; int cam; bool have_lag; std::vector<Spot> bl; bool front = false; };
   std::deque<Shot> waiting_;
   void Use(const Shot &f);  // under net_
   double still_since_ = -1;

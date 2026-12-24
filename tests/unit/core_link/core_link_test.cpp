@@ -140,7 +140,14 @@ TEST_CASE("camera frame") {
 
   CHECK(!ParseFrame("F 1 7 1000", f));
   CHECK(!ParseFrame("F x 7 1000 300 0", f));
-  CHECK(!ParseFrame("G 1 7 1000 300 0", f));
+  // LHSync QPro: a G line is a front camera's short frame, its spots with a contrast
+  CHECK(ParseFrame("G 1 7 1000 300 1 105 205 4 180 95", f));
+  CHECK(f.front);
+  CHECK(f.spots.size() == 1);
+  CHECK(f.spots[0].contrast == 95);
+  CHECK(FormatFrame(f) == "G 1 7 1000 300 1 105 205 4 180 95");
+  CHECK(!ParseFrame("G 1 7 1000 300 -1", f));
+  CHECK(!ParseFrame("X 1 7 1000 300 0", f));
 }
 
 TEST_CASE("clock round trip") {

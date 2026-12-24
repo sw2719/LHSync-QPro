@@ -143,6 +143,8 @@ bool EngineCore::OnFrame(double pc, const CameraFrame &frame) {
   int nb = frame.nblobs;
   std::lock_guard<std::mutex> g(net_);
   if (have_optics_ && !rig_.Used(cam)) return false;  // an unused camera gets no frame grid
+  const bool front = frame.front;  // LHSync QPro: a front camera's short frame, its dots for Solver::AddFront
+  if (front && !front_on_) return false;
   nframes_++;
   double hs = frame.t_us / 1e6;
   fd_ = FrameDigest();
@@ -169,22 +171,24 @@ bool EngineCore::OnFrame(double pc, const CameraFrame &frame) {
   if (nb < 0) return true;
   std::vector<Spot> bl = frame.spots;
   nb = (int)bl.size();
-  spots_.frames++;
-  spots_.seen += nb;
+  if (!front) {  // the status' counts are the side cameras'
+    spots_.frames++;
+    spots_.seen += nb;
+  }
   if (!settled_) {
-    spots_.unsettled += nb;
+    if (!front) spots_.unsettled += nb;
     return true;
   }
-  if (!have_optics_) { spots_.other += nb; return true; }
+  if (!have_optics_) { if (!front) spots_.other += nb; return true; }
   double hg = have_lag ? hs - lag : std::numeric_limits<double>::quiet_NaN();  // frame time, headset clock
   if (have_lag && grid_.period(cam) > 0) solver_.SetFramePeriod(grid_.period(cam));
   double grid_pc;
-  if (!clock_.Map(hs - (have_lag ? lag : 0.0), grid_pc)) { spots_.other += nb; return true; }
+  if (!clock_.Map(hs - (have_lag ? lag : 0.0), grid_pc)) { if (!front) spots_.other += nb; return true; }
   fd_.mapped = true;
   fd_.grid_pc = grid_pc;
   double pose_delay = pose_delay_;
   double t = grid_pc - pose_delay - (have_lag ? 0.0 : kLagFallback);
-  waiting_.push_back({pc, t, hg, grid_pc, cam, have_lag, std::move(bl)});
+  waiting_.push_back({pc, t, hg, grid_pc, cam, have_lag, std::move(bl), front});
   // The frames whose head pose is in (a pose after their pose time) or that waited kPoseWait, oldest first.
   while (!waiting_.empty()) {
     V3 lp;
@@ -204,6 +208,15 @@ void EngineCore::Use(const Shot &f) {
   const std::vector<Spot> &bl = f.bl;
   M3 R; V3 p;
   double w;
+  if (f.front) {  // LHSync QPro: a front camera's dots, as sightings kept apart; no timing, lamp or frame records
+    if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) return;
+    for (const Spot &b : bl) {
+      V3 o, d;
+      if (b.npx > traits_.blob_px_max || !rig_.Ray(cam, b.x10 / 10.0 - 0.5, b.y10 / 10.0 - 0.5, o, d)) continue;
+      solver_.AddFront(t, p + R * o, R * d, cam);
+    }
+    return;
+  }
   if (!poses_.At(t, R, p) || !poses_.Speed(t, w)) { spots_.other += nb; return; }
   bool still = poses_.Still(t);
   {  // lamp spots against a still head pose (the frozen check)
