@@ -95,6 +95,9 @@ constexpr double kBodyNear = 1.0;   // m
 constexpr double kBodyGap = 1.0;    // m
 constexpr double kBodyMoved = 2.0;  // m
 constexpr double kBodyCorr = 0.2;   // correlation
+// LHSync QPro: their distance from the head leaning one way by kBodyLean (short of kBodyGap) still outweighs their motion
+// the other way: 0.5 m from the head against 1.3 m let a motion of +0.23 against -0.23 flip a fit to its mirror.
+constexpr double kBodyLean = 0.5;   // m
 constexpr double kMotionMoved = 1.0;  // m. Head path Solver::MotionDenies needs.
 constexpr double kMotionCorr = 0.6;   // correlation at the best yaw it needs.
 

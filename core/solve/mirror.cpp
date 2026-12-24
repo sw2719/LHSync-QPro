@@ -37,8 +37,12 @@ int Solver::BodyFavours(const X4 &a, const X4 &b, double &da, double &db, std::s
     by_place = da < db ? 1 : 2;
     how_place = "place";
   }
-  // Motion and distance favour opposite alignments: neither counts, the current fit stays.
-  if (by_motion && by_place && by_motion != by_place) {
+  // Motion and distance favour opposite alignments: neither counts, the current fit stays. The distance only leaning one
+  // way (kBodyLean) is enough for that.
+  const int lean = std::isfinite(da) && std::isfinite(db) && std::min(da, db) < kBodyNear && std::fabs(da - db) > kBodyLean
+                       ? (da < db ? 1 : 2)
+                       : 0;
+  if (by_motion && lean && by_motion != lean) {
     how = "disagree";
     return 0;
   }
