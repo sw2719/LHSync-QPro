@@ -1051,6 +1051,7 @@ Transform EngineCore::TickStep(double now) {
         sfile_.level_n = 0;
         SaveRoom();
         solver_.DropHeights();
+        solver_.Unlock("anchor_moved");  // lighthouse space moved: the alignment does too
         emit_("room.anchor_moved", {FStr("anchor", sfile_.anchor)});
       }
     }
