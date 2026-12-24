@@ -462,6 +462,7 @@ void EngineCore::ClearAlignment() {
   }
   have_applied_ = false;
   applied_ = X4{};
+  pinned_ = hold_ = false;
   lock_time_ = -1;
   resets_seen_ = solver_.resets();
   sum_t_ = -1;
@@ -1117,6 +1118,9 @@ Transform EngineCore::TickStep(double now) {
     StepStat st = solver_.Step(now);
     bool reset = solver_.resets() != resets_seen_;
     if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }
+    if (reset || broke) pinned_ = false;  // a new fit, or the headset space may have moved: what's applied is no hold
+    if (st.cond) pinned_ = true;
+    hold_ = pinned_ && !st.cond;
     // Locked: two stations have 10 fitting sightings.
     {
       int best = 0;
@@ -1254,11 +1258,12 @@ Transform EngineCore::TickStep(double now) {
     }
   }
   // Slew toward the alignment, faster while the head turns or walks (kSlew*); a correction over kJumpApply applies at once.
+  // Held while the fit doesn't pin every DOF (hold_).
   Transform out;
   if (!solver_.has_x()) return out;
   X4 x = solver_.x();
   if (!have_applied_) { applied_ = x; have_applied_ = true; }
-  else if (!paused_) {
+  else if (!paused_ && !hold_) {
     V3 h{0, 1.5, 0};
     double th, w = 0, v = 0;
     if (poses_.Latest(h, &th)) {
