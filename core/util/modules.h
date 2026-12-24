@@ -23,6 +23,7 @@ struct Module {
   std::string dir;       // folder of install.file; built-in: set by the app (the install's headset-parts folder)
   std::vector<ModuleModel> models;
   std::string note;      // "note": one line the Modules tab shows under the module's name; empty when absent
+  int order = 0;         // LHSync QPro: "order": the Modules tab's rows go by it (lower first), then by title
   std::string method;                 // install.method: adb_root_module, ssh_script
   std::string file;                   // install.file
   std::string module_id;              // install.module_id (adb_root_module): the root module's id on the headset

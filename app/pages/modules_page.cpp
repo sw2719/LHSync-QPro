@@ -227,11 +227,12 @@ float BuildModulesPage(PageContext &c) {
     y += e.TotalHeight() + kRowGap;
   }
 
-  // LHSync's own modules first, then the added ones; each group by title.
+  // LHSync's own modules first, then the added ones; each group by order (LHSync QPro), then by title.
   std::vector<const Module *> order;
   for (const Module &m : s.modules) order.push_back(&m);
   std::stable_sort(order.begin(), order.end(), [](const Module *a, const Module *b) {
     if (a->builtin != b->builtin) return a->builtin;
+    if (a->order != b->order) return a->order < b->order;
     return a->Title() < b->Title();
   });
   for (const Module *mp : order) {

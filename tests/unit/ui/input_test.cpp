@@ -254,7 +254,7 @@ TEST_CASE("modules: install, text box with keys, the modules folder") {
     if (s.name == "modules_not_installed") m = s.model;
   PageApp app;
   app.ui.tab = lhsync::pages::kTabModules;
-  auto c = ClickAt(app, m, 1150, 270);  // LHSync QPro: the Quest Pro row, under the other Quests' one
+  auto c = ClickAt(app, m, 1150, 192);  // LHSync QPro: the Quest Pro row, above the other Quests' one
   REQUIRE(c.size() == 1);
   CHECK(c[0].kind == Command::SetupInstall);
   CHECK(c[0].arg == "install");

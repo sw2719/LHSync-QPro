@@ -265,22 +265,23 @@ TEST_CASE("modules: rectangles and baselines") {
   Render(rc, app, m);
   CheckHeader(rc, 3);
 
-  // One row per module with an install method the app runs, LHSync's own by title. LHSync QPro: the other Quests'
-  // root module row (upstream's part) at 156, the Quest Pro's at 234 with its note; the ssh_script row at 312.
+  // One row per module with an install method the app runs, LHSync's own by order, then title. LHSync QPro: the
+  // Quest Pro's root module row at 156 with its note (order -1), the other Quests' (upstream's part) at 234; the
+  // ssh_script row at 312.
   CHECK(HasCard(rc, 156));
-  CHECK(FindTextAt(rc, "Quest 3, Quest 3S, Quest 2", 132, 156 + 43));
-  CHECK(FindRect(rc, DrawOp::StrokeRect, Rect{83, 184, 26, 15}, 4.5f));
-  CHECK(HasCard(rc, 234));
-  CHECK(FindTextAt(rc, "Quest Pro", 132, 234 + 31));
+  CHECK(FindTextAt(rc, "Quest Pro", 132, 156 + 31));
   CHECK(rc.FindText("LHSync-QPro's headset part, with the front cameras.") != nullptr);
-  CHECK(FindRect(rc, DrawOp::StrokeRect, Rect{83, 262, 26, 15}, 4.5f));
-  const DrawOp *install = FindRect(rc, DrawOp::FillRect, Rect{1100, 248, 100, 44}, 6);
+  CHECK(FindRect(rc, DrawOp::StrokeRect, Rect{83, 184, 26, 15}, 4.5f));
+  const DrawOp *install = FindRect(rc, DrawOp::FillRect, Rect{1100, 170, 100, 44}, 6);
   REQUIRE(install);
   CHECK(install->color == Rgb(0x60CDFF));
-  const DrawOp *it = FindTextAt(rc, "Install", 1150, 277);
+  const DrawOp *it = FindTextAt(rc, "Install", 1150, 199);
   REQUIRE(it);
   CHECK(it->color == Rgb(0x000000));
-  CHECK(FindTextAt(rc, "Quest Pro, not installed", 1084, 277));
+  CHECK(FindTextAt(rc, "Quest Pro, not installed", 1084, 199));
+  CHECK(HasCard(rc, 234));
+  CHECK(FindTextAt(rc, "Quest 3, Quest 3S, Quest 2", 132, 234 + 43));
+  CHECK(FindRect(rc, DrawOp::StrokeRect, Rect{83, 262, 26, 15}, 4.5f));
   for (const char *gone : {"USB debugging", "Root access", "Headset part", "Network", "Find on GitHub"})
     CHECK_MESSAGE(rc.FindText(gone) == nullptr, gone);
 

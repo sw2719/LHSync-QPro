@@ -111,6 +111,7 @@ bool ParseModule(const std::string &json, Module &out, std::string *error) {
   m.version = Str(v.get("version"));
   m.author = Str(v.get("author"));
   m.note = Str(v.get("note"));
+  if (const JVal *o = v.get("order")) m.order = (int)o->num(0);  // LHSync QPro
   if (const JVal *models = v.get("models"); models && models->t == JVal::Arr)
     for (const JVal &e : models->a) {
       if (e.t != JVal::Obj) continue;
