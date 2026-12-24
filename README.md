@@ -1,10 +1,13 @@
-# LHSync
+# LHSync QPro
+LHSync QPro is a fork of LHSync by CreoleVR.
 
-LHSync moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
+This fork mainly aims to improve on driver-side things and the magisk module for Quest Pro, while maintaining compatibility with other headsets.
+
+LHSync QPro moves lighthouse-tracked trackers and controllers into the tracking space of a camera-tracked headset. A
 program on the headset (the headset part) reports the light spots its tracking cameras see; the SteamVR driver on the
 PC finds the base stations among them and aligns lighthouse space to the headset.
 
-![LHSync's Status tab: aligned, two base stations seen](docs/app.png)
+![LHSync QPro's Status tab: aligned, two base stations seen](docs/app.png)
 
 ## Install
 
@@ -53,7 +56,7 @@ A lighthouse-tracked headset is not supported: LHSync stays off.
 
 ## Monado and WiVRn
 
-LHSync starts with the base station driver and quits 30 seconds after the VR runtime is gone. Set it up once:
+LHSync QPro starts with the base station driver and quits 30 seconds after the VR runtime is gone. Set it up once:
 
 1. Install SteamVR. It doesn't have to run.
 2. Turn on **Run with WiVRn and Monado** in LHSync.
@@ -104,13 +107,13 @@ on the headset until `~/.local/share/lhsync/relay.key` is deleted or the headset
 
 ## Network
 
-LHSync uses UDP 47281 (discovery) and TCP 47280 (link) on the local network, and one update check to GitHub per start
+LHSync QPro uses UDP 47281 (discovery) and TCP 47280 (link) on the local network, and one update check to GitHub per start
 (switchable in Settings). The Steam Frame's headset part contacts GitHub only on **Update**. It sends no
 telemetry.
 
 ## Uninstall
 
-Windows: uninstall `LHSync` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
+Windows: uninstall `LHSync QPro` in Installed apps. Linux: on the **Modules** tab, uninstall the SteamVR driver and turn
 off **Run with WiVRn and Monado**, then delete the AppImage. On a Quest, remove the module `lhsync` in Magisk. On a
 Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
 
@@ -120,4 +123,4 @@ Steam Frame, run `sh ~/.local/share/lhsync/uninstall.sh`.
 
 ## License
 
-MIT, copyright 2026 CreoleVR: [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+MIT, Copyright 2026 CreoleVR, sw2719: [LICENSE](LICENSE). Third-party components: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
