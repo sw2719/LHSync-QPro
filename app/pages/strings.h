@@ -386,7 +386,7 @@ inline constexpr StringEntry kStringsKo[] = {
   {"row.stations", "베이스 스테이션"},
   {"row.alignment", "정렬"},
   {"row.report", "보고서"},
-  {"row.report.description", "최근 10분 기록, 로그, 설정을 zip 파일로"},
+  {"row.report.description", "지난 10분과 로그, 설정을 zip 파일로 저장합니다"},
   {"row.report.saved", "{file}을 저장했습니다. 데이터 폴더의 reports에 있습니다."},
   {"row.report.failed", "보고서 파일을 쓸 수 없습니다"},
   {"button.save_report", "보고서 저장"},
