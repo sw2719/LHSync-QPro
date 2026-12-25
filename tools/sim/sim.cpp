@@ -321,6 +321,12 @@ struct Simulator::Impl {
       if (e.kind == HostEventSpec::Break && t >= e.t_s && t < e.t_s + e.duration_s) return true;
     return false;
   }
+  // LHSync QPro: the trickle at t, or nullptr.
+  const HostEventSpec *InTrickle(double t) const {
+    for (const HostEventSpec &e : sc.host_events)
+      if (e.kind == HostEventSpec::Trickle && t >= e.t_s && t < e.t_s + e.duration_s) return &e;
+    return nullptr;
+  }
   bool InFreeze(double t) const {
     for (const HostEventSpec &e : sc.host_events)
       if (e.kind == HostEventSpec::Freeze && t >= e.t_s && t < e.t_s + e.duration_s) return true;
@@ -626,7 +632,7 @@ bool Simulator::Init(const Scenario &scenario, const std::string &rig_text, std:
 
   Sim3 J;
   for (const HostEventSpec &e : sc.host_events) {
-    if (e.kind == HostEventSpec::Freeze) continue;
+    if (e.kind == HostEventSpec::Freeze || e.kind == HostEventSpec::Trickle) continue;
     if (e.kind == HostEventSpec::Break && e.yaw_deg == 0 && norm(e.t_m) == 0) continue;
     Sim3 step;
     step.R = Ry(e.yaw_deg / kDeg);
@@ -764,6 +770,7 @@ bool Simulator::Run(const RunOptions &options, Metrics &mt, std::string *error) 
   double P = m.short_period / (1 + z.clock_drift_ppm * 1e-6);
   for (size_t i = 0; i < m.cams.size(); i++) cg.push_back({(long)std::floor(-m.cam_phase[i] / P), 0});
   bool have_last_pose = false;
+  long trickle_slot = -1;  // LHSync QPro
   Quat last_q;
   V3 last_p;
   const double pose_dt = 1 / z.host_rate_hz, ping_dt = 1 / z.ping_rate_hz;
@@ -772,10 +779,23 @@ bool Simulator::Run(const RunOptions &options, Metrics &mt, std::string *error) 
     for (; pose_n * pose_dt < t1; pose_n++) {
       double s = pose_n * pose_dt;
       if (m.InBreak(s)) continue;
+      const HostEventSpec *tr = m.InTrickle(s);
+      // LHSync QPro: a trickle sends rate_hz poses a second (one in each 1 / rate_hz slot), each the one before it moved
+      // a little
+      if (tr) {
+        long slot = (long)std::floor((s - tr->t_s) * tr->rate_hz + 1e-6);
+        if (have_last_pose && slot == trickle_slot) continue;
+        trickle_slot = slot;
+      }
       Ev e;
       e.kind = Ev::Pose;
       e.t = s;
-      if (m.InFreeze(s) && have_last_pose) {
+      if (tr && have_last_pose) {
+        last_p = last_p + V3{0.0002, 0, 0};
+        last_q = ToQuat(ToM3(last_q) * Ry(0.02 / kDeg));
+        e.q = last_q;
+        e.p = last_p;
+      } else if (m.InFreeze(s) && have_last_pose) {
         e.q = last_q;
         e.p = last_p;
       } else {
@@ -933,6 +953,7 @@ bool Simulator::Run(const RunOptions &options, Metrics &mt, std::string *error) 
       const std::string &c = sc.commands[next_cmd++].command;
       if (c == "realign") engine.Realign();
       else if (c == "reset_room") engine.ResetRoom();
+      else if (c == "lock_off" || c == "lock_on") engine.SetLockAlignment(c == "lock_on");  // LHSync QPro
       else engine.SetPaused(c == "pause");
     }
     Transform x = engine.Tick(pc);

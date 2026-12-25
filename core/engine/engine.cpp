@@ -469,6 +469,7 @@ void EngineCore::ClearAlignment() {
   pinned_ = hold_ = false;
   lock_time_ = -1;
   resets_seen_ = solver_.resets();
+  watch_from_ = -1;  // LHSync QPro
   sum_t_ = -1;
   sum_n_ = 0;
 }
@@ -938,6 +939,14 @@ Transform EngineCore::Tick(double now) {
 
 // The headset space moved at t. Drops the records paired with head poses before it: the worn devices' places and the
 // sightings of the pose delay estimate.
+void EngineCore::UncarriedBreak(double t, const std::vector<Field> &f) {
+  brk_t_ = t;
+  solver_.PoseBreak(t);
+  DropBefore(t);
+  light_map_.Clear();  // LHSync QPro: the headset space may have moved
+  emit_("head.pose_break", f);
+}
+
 void EngineCore::DropBefore(double t) {
   {
     std::lock_guard<std::mutex> g(body_m_);
@@ -953,12 +962,18 @@ bool EngineCore::CarryJump(const PoseBreak &pb) {
   Quat qa = pb.qa, q0;
   V3 pa = pb.pa, p0;
   double ta = pb.t - pb.gap_s;
+  auto same = [&](const Quat &q, V3 p) {
+    return p.x == pa.x && p.y == pa.y && p.z == pa.z && q.w == qa.w && q.x == qa.x && q.y == qa.y && q.z == qa.z;
+  };
   if (poses_.AtQ(ta - kJumpVelSpan, q0, p0)) {
-    if (p0.x == pa.x && p0.y == pa.y && p0.z == pa.z && q0.w == qa.w && q0.x == qa.x && q0.y == qa.y && q0.z == qa.z)
-      return false;
+    if (same(q0, p0)) return false;
     double s = (pb.t - (ta - kJumpVelSpan)) / kJumpVelSpan;
     qa = Slerp(q0, pb.qa, s);
     pa = p0 + (pb.pa - p0) * s;
+  } else if (poses_.Before(ta - kJumpVelSpan, q0, p0) && same(q0, p0)) {
+    // LHSync QPro: poses too far apart to move the one before the jump on by its motion (a stall): a frozen pose is
+    // still told from the pose before it; else the jump is carried as it is
+    return false;
   }
   M3 K = ToM3(pb.qb) * T(ToM3(qa));
   double yaw = std::atan2(K.m[0][2] - K.m[2][0], K.m[0][0] + K.m[2][2]);
@@ -993,11 +1008,31 @@ Transform EngineCore::TickStep(double now) {
       brk_seen_ = b;
       broke = true;
       PoseBreak pb = poses_.last_break();
-      solver_.PoseBreak(pb.t);
-      DropBefore(pb.t);
-      light_map_.Clear();  // LHSync QPro: the headset space may have moved
-      emit_("head.pose_break", {FNum("gap_s", pb.gap_s, 2), FNum("jump_cm", pb.dist_m * 100, 0),
-                                FNum("turn_deg", pb.deg, 1), FBool("carried", false)});
+      UncarriedBreak(pb.t, {FNum("gap_s", pb.gap_s, 2), FNum("jump_cm", pb.dist_m * 100, 0), FNum("turn_deg", pb.deg, 1),
+                            FBool("carried", false)});
+      watch_from_ = -1;
+    }
+    // LHSync QPro: a resumption of the head poses, watched for a move of the headset space (kStaleWatch)
+    if (int r = poses_.resume_id(); r != resume_seen_) {
+      resume_seen_ = r;
+      PoseResume pr = poses_.last_resume();
+      if (pr.t > brk_t_) {
+        watch_from_ = pr.t;
+        watch_span_ = pr.span_s;
+        emit_("head.resumed", {FNum("stale_s", pr.span_s, 1)});
+      }
+    }
+    if (watch_from_ >= 0 && !broke) {
+      int view = 0, seen = 0;
+      if (now - watch_from_ > kStaleWatch) {
+        watch_from_ = -1;
+      } else if (now - watch_from_ >= kStaleBlind && solver_.Blind(watch_from_, view, seen) && view >= kStaleView &&
+                 seen <= kStaleIn) {
+        broke = true;
+        UncarriedBreak(watch_from_, {FNum("stale_s", watch_span_, 1), FInt("in_view", view), FInt("seen", seen),
+                                     FBool("carried", false), FStr("reason", "stale_moved")});
+        watch_from_ = -1;
+      }
     }
     std::map<std::string, std::pair<V3, M3>> raw;
     std::map<std::string, int> chans;

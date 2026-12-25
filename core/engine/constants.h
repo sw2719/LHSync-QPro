@@ -109,6 +109,15 @@ constexpr double kLevelSd = 0.15;      // deg
 // move with the headset space.
 constexpr double kBrkJumpGap = 0.2;  // s
 constexpr double kJumpVelSpan = 0.02;  // s. The pose before a jump moves on by its motion over this span before it.
+// LHSync QPro: after a resumption of the head poses (PoseHistory::last_resume, a trickle's end), the headset space
+// may have moved while the poses were stale, which no break shows. For kStaleWatch s after it, every solver step: the
+// current alignment blind since the resumption, kStaleBlind s or more with kStaleView station frames in view and
+// kStaleIn bright sightings or fewer within INLIER (the safety net's rule on a short window), is an uncarried break at
+// the resumption. A small move needs no break: the jump check and the running fit follow it within GATE.
+constexpr double kStaleWatch = 10.0;  // s
+constexpr double kStaleBlind = 3.0;   // s
+constexpr int kStaleView = 20;
+constexpr int kStaleIn = 3;
 
 // Status.
 constexpr double kCameraTimeout = 2.0;  // s without a camera frame: state NoCameras

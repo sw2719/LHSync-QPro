@@ -37,6 +37,20 @@ void Solver::Unlock(const char *reason) {
   net_in_ = net_view_ = 0;
 }
 
+bool Solver::Blind(double t0, int &in_view, int &seen) {
+  in_view = seen = 0;
+  if (!has_x_) return false;
+  std::vector<std::string> keys;
+  std::vector<V3> S, Z;
+  Stations(keys, S, Z);
+  if (S.empty()) return false;
+  std::vector<int> c;
+  Support(x_, S, Z, Bright(GetRays(t0)), INLIER, c);
+  for (int v : c) seen += v;
+  in_view = StationsInView(x_, S, Z, t0);
+  return true;
+}
+
 int Solver::StationsInView(const X4 &x, const std::vector<V3> &S, const std::vector<V3> &Z, double t0) {
   if (!in_image_) return 0;
   std::vector<CamFrame> fr;

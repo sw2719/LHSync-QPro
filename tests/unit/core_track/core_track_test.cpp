@@ -95,3 +95,58 @@ TEST_CASE("poses out of order are ignored") {
   h.Clear();
   CHECK(!h.Latest(p));
 }
+
+// LHSync QPro: a streamer whose stream is down sends a few nearly still poses a second; the head's real pose follows.
+TEST_CASE("trickle: a jump at its end is no break; its end is a resumption") {
+  PoseHistory h;
+  Walk(h, 10, 20, 0, 0, 0);
+  for (double t = 20; t < 80 - 1e-9; t += 0.2) h.Add(t, Yaw(0.01 * (t - 20)), V3{0.001 * (t - 20), 1.6, 0});  // 5 a second
+  Walk(h, 80, 82, 0, 0, 0.56);  // the real pose, 0.5 m away: a jump after a 0.2 s gap
+  CHECK(h.brk_id() == 0);
+  REQUIRE(h.resume_id() == 1);
+  PoseResume r = h.last_resume();
+  CHECK(r.t == doctest::Approx(80.0));
+  CHECK(r.span_s == doctest::Approx(60.0).epsilon(0.01));
+}
+
+TEST_CASE("trickle: one short gap before a jump is still measured alone") {
+  PoseHistory h;
+  Walk(h, 10, 20, 0, 0, 0);
+  Walk(h, 20.17, 21, 0, 0, 0.8);  // 0.17 s gap, then 0.8 m away: a jump (over 0.05 + 3 * 0.17 m), not a stall
+  CHECK(h.brk_id() == 1);
+  CHECK(h.resume_id() == 0);
+}
+
+TEST_CASE("trickle: a stream sparse from the start is its own rate, no trickle") {
+  PoseHistory h;
+  for (double t = 10; t < 40 - 1e-9; t += 0.1) h.Add(t, Yaw(0), V3{0, 1.6, 0});  // 10 a second throughout
+  for (double t = 40; t < 41 - 1e-9; t += 0.1) h.Add(t, Yaw(0), V3{1.0, 1.6, 0});  // then 1 m away
+  CHECK(h.brk_id() == 1);
+  CHECK(h.resume_id() == 0);
+}
+
+TEST_CASE("Before: the newest pose at or before t, as it came") {
+  PoseHistory h;
+  h.Add(10.0, Yaw(0), V3{0, 0, 0});
+  h.Add(10.2, Yaw(0), V3{1, 0, 0});
+  Quat q;
+  V3 p;
+  REQUIRE(h.Before(10.1, q, p));
+  CHECK(p.x == 0.0);
+  REQUIRE(h.Before(10.2, q, p));
+  CHECK(p.x == 1.0);
+  CHECK(!h.Before(9.0, q, p));
+}
+
+TEST_CASE("trickle: a stray pair of poses inside it doesn't end it") {
+  PoseHistory h;
+  Walk(h, 10, 20, 0, 0, 0);
+  for (double t = 20; t < 50 - 1e-9; t += 0.2) {
+    h.Add(t, Yaw(0), V3{0, 1.6, 0});
+    if (std::fabs(t - 30) < 1e-6) h.Add(t + 0.011, Yaw(0), V3{0, 1.6, 0});  // one pose 11 ms after another
+  }
+  Walk(h, 50, 52, 0, 0, 0.56);
+  CHECK(h.brk_id() == 0);
+  REQUIRE(h.resume_id() == 1);
+  CHECK(h.last_resume().span_s == doctest::Approx(30.0).epsilon(0.01));
+}

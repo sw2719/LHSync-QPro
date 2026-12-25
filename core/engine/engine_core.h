@@ -224,6 +224,10 @@ class EngineCore {
   double split_said_ = -1e18;  // time of the last timing.unsure event
   double timing_said_ = NAN;   // pose delay of the last timing.estimate event (s)
   int brk_seen_ = 0, resets_seen_ = 0;
+  int resume_seen_ = 0;    // LHSync QPro: PoseHistory::resume_id seen
+  double watch_from_ = -1;  // LHSync QPro: a resumption under watch (kStaleWatch), its time; < 0: none
+  double watch_span_ = 0;
+  double brk_t_ = -1e18;  // LHSync QPro: time of the last uncarried break
   StepStat last_st_;
   std::atomic<long> nframes_{0};
   Spots spots_;  // under net_
@@ -269,6 +273,9 @@ class EngineCore {
   void Retime(double old_e, double new_e);
   bool CarryJump(const PoseBreak &pb);
   void DropBefore(double t);
+  // LHSync QPro: a break the alignment doesn't follow, at t: the solver's (unlock, sightings before t dropped, heights
+  // forgotten), the worn devices' and timing records before t, the light map; the event with fields f.
+  void UncarriedBreak(double t, const std::vector<Field> &f);
   // raw: the stations as the source gives them (the frame follows these); placed_: as the solver gets them.
   void LevelStep(const std::map<std::string, std::pair<V3, M3>> &raw, double now);
   void LayoutStep(const std::map<std::string, std::pair<V3, M3>> &raw, double now);

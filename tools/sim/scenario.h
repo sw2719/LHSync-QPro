@@ -61,9 +61,12 @@ struct SegmentSpec {
 };
 
 struct HostEventSpec {
-  enum Kind { Freeze, Break, Recenter, Drift } kind = Freeze;
+  // LHSync QPro: Trickle, a streamer whose stream is down: rate_hz poses a second, each the last pose before it moved
+  // 0.2 mm and 0.02 deg, then the head's pose again (with the moves made meanwhile)
+  enum Kind { Freeze, Break, Recenter, Drift, Trickle } kind = Freeze;
   double t_s = 0;
-  double duration_s = 0;  // Freeze, Break and Drift
+  double duration_s = 0;  // Freeze, Break, Drift and Trickle
+  double rate_hz = 5;     // Trickle
   double yaw_deg = 0;     // Recenter, Drift (moved evenly over duration_s), and Break with a move at its end
   V3 t_m;
 };

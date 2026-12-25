@@ -23,6 +23,22 @@ void PoseHistory::Add(double t, const Quat &q, V3 p) {
   if (i_) {
     const PoseSample &l = ring_[(i_ - 1) % N];
     if (t - l.t <= 0) return;
+    // LHSync QPro: runs of stalls (a trickle) and their end (kTrickleEndN poses at their rate)
+    if (t - l.t > kBrkStall) {
+      if (sparse_from_ < 0) sparse_from_ = l.t;
+      rate_n_ = 0;
+    } else if (sparse_from_ >= 0) {
+      if (rate_n_++ == 0) sparse_last_ = l.t;
+      if (rate_n_ >= kTrickleEndN) {
+        if (sparse_last_ - sparse_from_ >= kTrickleMin) {
+          resume_.t = sparse_last_;
+          resume_.span_s = sparse_last_ - sparse_from_;
+          resume_id_++;
+        }
+        sparse_from_ = -1;
+        rate_n_ = 0;
+      }
+    }
     if (t - l.t > 1.0) {
       pend_ = 0;
       Break(l, s);
@@ -87,11 +103,24 @@ void PoseHistory::Settle() {
   id = Find(c.t + kBrkSpan, id) ? std::min(id + 1, i_ - 1) : i_ - 1;
   speed(ic, std::max(id, ic + 1));
   bool moving = da <= 5.0 + w * (dt + kBrkSlack) && dp <= 0.05 + v * (dt + kBrkSlack);
-  double span = 0;  // s, from the pose before the oldest gap over kBrkStall within kBrkBefore
-  for (uint64_t k = ic; k > lo && ring_[k % N].t >= c.t - kBrkBefore; k--) {
+  // s, from the pose before the oldest gap over kBrkStall within kBrkBefore; LHSync QPro: or before that, of the run
+  // of such gaps (a trickle) it is part of, when poses came at their rate before the run (else the run is the stream's
+  // own rate, no trickle)
+  double span = 0, near = 0;
+  bool rate_before = false;
+  int at_rate = 0;
+  for (uint64_t k = ic; k > lo; k--) {
     const PoseSample &y = ring_[k % N], &x = ring_[(k - 1) % N];
-    if (y.t - x.t > kBrkStall) span = c.t - x.t;
+    if (y.t - x.t > kBrkStall) {
+      span = c.t - x.t;
+      at_rate = 0;
+      if (y.t >= c.t - kBrkBefore) near = span;
+    } else if (y.t < c.t - kBrkBefore && ++at_rate >= kTrickleEndN) {
+      rate_before = true;
+      break;
+    }
   }
+  if (!rate_before) span = near;
   bool stale = span > 0 && da <= 5.0 + 800.0 * span && dp <= 0.05 + 2.0 * span;
   if (!moving && !stale) Break(a, c);
 }
@@ -118,6 +147,15 @@ bool PoseHistory::AtQ(double t, Quat &q, V3 &p) const {
   double s = (t - a.t) / (b.t - a.t);
   q = Slerp(a.q, b.q, s);
   p = a.p + (b.p - a.p) * s;
+  return true;
+}
+
+bool PoseHistory::Before(double t, Quat &q, V3 &p) const {
+  std::lock_guard<std::mutex> g(m_);
+  uint64_t i;
+  if (!Find(t, i)) return false;
+  q = ring_[i % N].q;
+  p = ring_[i % N].p;
   return true;
 }
 

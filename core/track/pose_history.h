@@ -30,6 +30,12 @@ struct PoseBreak {
   V3 pa, pb;          // m
 };
 
+// LHSync QPro: the end of a trickle (kTrickleMin): poses came again at their rate after a run of stalls.
+struct PoseResume {
+  double t = 0;       // s, time of the last pose of the run (the first one at its place again, as a rule)
+  double span_s = 0;  // s, from the pose before the run's first stall to t
+};
+
 // Break rules. A jump: from one pose to the next the rotation exceeds 5 deg + 500 deg/s * dt or the distance exceeds
 // 0.05 m + 3 m/s * dt.
 class PoseHistory {
@@ -51,6 +57,14 @@ class PoseHistory {
   bool Speed(double t, double &w, double span = 0.08) const;
   // Newest pose position and time.
   bool Latest(V3 &p, double *t = nullptr) const;
+  // LHSync QPro: the newest pose at or before t, as it came (no interpolation); false before the oldest.
+  bool Before(double t, Quat &q, V3 &p) const;
+  // LHSync QPro: number of resumptions so far (kTrickleMin), and the last one.
+  int resume_id() const { return resume_id_; }
+  PoseResume last_resume() const {
+    std::lock_guard<std::mutex> g(m_);
+    return resume_;
+  }
   // Number of breaks so far, and the last one.
   int brk_id() const { return brk_id_; }
   PoseBreak last_break() const {
@@ -61,6 +75,8 @@ class PoseHistory {
     std::lock_guard<std::mutex> g(m_);
     i_ = 0;
     pend_ = 0;
+    sparse_from_ = -1;
+    rate_n_ = 0;
   }
 
  private:
@@ -70,6 +86,11 @@ class PoseHistory {
   std::atomic<int> brk_id_{0};
   PoseBreak brk_;
   uint64_t pend_ = 0;  // index of the first pose after an undecided jump; 0: none
+  double sparse_from_ = -1;  // LHSync QPro: time of the pose before the current run of stalls; < 0: none
+  double sparse_last_ = 0;   // the run's last pose before poses came at their rate again
+  int rate_n_ = 0;           // poses at their rate in a row since then
+  std::atomic<int> resume_id_{0};
+  PoseResume resume_;
   bool Find(double t, uint64_t &i) const;  // newest index with time <= t (m_ held)
   bool Back(const PoseSample &s) const;
   void Settle();

@@ -87,6 +87,9 @@ class Solver {
   void AddFrame(double t, double g, int cam, V3 o, const M3 &R);  // every short frame; camera pose in headset space
   void SetInImage(std::function<bool(int cam, V3 d)> f) { in_image_ = std::move(f); }
   void PoseBreak(double t);
+  // LHSync QPro: since t0, under the current alignment: the station frames with a station in a camera's view (as the
+  // safety net counts them) and the bright sightings within INLIER of a station. false without an alignment.
+  bool Blind(double t0, int &in_view, int &seen);
   // Forgets the kept height. For a change of the stations' heights.
   void DropHeights();
   // The headset space moved by J = (Ry(yaw), T) at t: the rays and camera frames before t, the alignments held and the

@@ -115,6 +115,32 @@ def scenarios():
     s["host_events"] = [{"kind": "freeze", "t_s": 120, "duration_s": 15}]
     out.append(s)
 
+    # LHSync QPro: stale head poses (the streamer's stream down: 5 nearly still poses a second), locked before them
+    trickle = {"kind": "trickle", "t_s": 240, "duration_s": 60, "rate_hz": 5}
+    s = base("stale_trickle_60s", "Head poses trickle at 5 a second, nearly still, from 240 s for 60 s, then resume; "
+             "the headset space doesn't move: no break, the alignment and its lock stay.", 480)
+    s["host_events"] = [dict(trickle)]
+    out.append(s)
+    for deg, tm in ((90, [0.3, 0.0, 0.0]), (1, [0.0, 0.0, 0.0])):
+        s = base("stale_trickle_recenter_%ddeg" % deg, "As stale_trickle_60s, the headset space turned by %d deg%s at "
+                 "270 s, during the trickle: seen only when the poses resume." % (deg, " and moved 0.3 m" if deg > 1 else ""),
+                 480)
+        s["host_events"] = [dict(trickle), {"kind": "recenter", "t_s": 270, "yaw_deg": deg, "t_m": tm}]
+        out.append(s)
+    s = base("stale_trickle_recenter_90deg_lock_off", "As stale_trickle_recenter_90deg with the alignment lock off.", 480)
+    s["host_events"] = [dict(trickle), {"kind": "recenter", "t_s": 270, "yaw_deg": 90, "t_m": [0.3, 0.0, 0.0]}]
+    s["commands"] = [{"t_s": 0, "command": "lock_off"}]
+    out.append(s)
+    s = base("stale_trickle_still", "As stale_trickle_60s, the head still for 20 s after the poses resume (no station "
+             "frame in view): no break.", 480)
+    s["host_events"] = [dict(trickle)]
+    s["path"] = [{"kind": "wander", "duration_s": 300}, {"kind": "still", "duration_s": 20}]
+    out.append(s)
+    s = base("break_0_1s_recenter_30deg", "Head poses missing for 0.1 s from 240 s, the headset space turned by 30 deg "
+             "and moved 0.3 m across the gap: a jump, carried.", 480)
+    s["host_events"] = [{"kind": "break", "t_s": 240, "duration_s": 0.1, "yaw_deg": 30, "t_m": [0.3, 0.0, 0.0]}]
+    out.append(s)
+
     s = base("six_stations_two_clusters", "Two rooms 12 m apart, three stations each; the second room's stations "
              "and the devices in it reported 20 cm and 2 deg off. The head moves to the second room at 150 s.", 450)
     a = [station(1, (-2.4, 2.3, -2.4), channel=1), station(2, (2.4, 2.1, -2.2), channel=2),
