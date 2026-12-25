@@ -17,7 +17,7 @@ Headset parts (Android NDK for Quest, Zig for the Steam Frame; an aarch64 Linux 
 python tools/build_headsets.py
 ```
 
-Installer (Inno Setup 6):
+Installer (Inno Setup 6 or 7; the Steam Frame part needs Zig, or take it from a release):
 
 ```
 python tools/package.py fetch-parts
@@ -31,4 +31,7 @@ Checks:
 ```
 python tools/run_scenarios.py --sim <lhsync_sim>
 python -m unittest discover -s tests/tools
+python tools/bench.py                      # the user's recordings against a baseline (LHSync QPro)
 ```
+
+Replays, their metrics and the benchmark: [replay.md](replay.md).

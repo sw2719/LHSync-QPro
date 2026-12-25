@@ -36,6 +36,7 @@ int Usage() {
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
           "                     [--learn-timing | --pose-delay <ms> | --pose-delay-file <file>] [--no-lock] [--front]\n"
           "                     [--lights <file>] [--stop <s>] [--station-offset <key>,<x>,<y>,<z>]... [--no-refine]\n"
+          "                     [--front-fit] [--front-dt <ms>]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
