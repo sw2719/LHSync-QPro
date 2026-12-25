@@ -7,6 +7,7 @@
 #include <cstring>
 
 #include "core/util/json.h"
+#include "core/util/strings.h"
 
 namespace lhsync {
 
@@ -19,6 +20,13 @@ constexpr double kHindEvery = 10.0;  // s between hindsight fits
 constexpr double kClockSkip = 60.0;  // s after the first clock sample before clock steps count
 constexpr size_t kJitterTicks = 20;  // ticks of a jitter window (1 s at 20 Hz)
 constexpr double kFastLo = 30.0, kFastHi = 60.0;  // deg/s: head turn rates of the fast residual
+// LHSync QPro: the breakdowns. Image regions: kRegionCols x kRegionRows of each camera's image. Pose delay spread:
+// per kDelayBin s of estimates, their standard deviation; the median of those.
+constexpr int kRegionCols = 4, kRegionRows = 3;
+constexpr double kDelayBin = 600.0;  // s
+const double kSpeedEdges[] = {0, 20, 40, 60};
+const int kNpxEdges[] = {1, 4, 9, 17, 1 << 30};
+const int kPeakEdges[] = {0, 200, 230, 250, 256};
 
 V3 ApplyX(const X4 &x, V3 p) { return Ry(x[0]) * p + V3{x[1], x[2], x[3]}; }
 V3 InvX(const X4 &x, V3 q) { return Ry(-x[0]) * (q - V3{x[1], x[2], x[3]}); }
@@ -59,7 +67,15 @@ bool WriteFile(const std::string &path, const std::string &text) {
 ReplayMetrics::ReplayMetrics(EngineCore *core) : core_(core) {
   rays_.reserve(1 << 18);
   EngineProbe::OnSighting(*core_, [this](const ProbeSighting &s) {
-    rays_.push_back({s.t, s.o, s.d, s.bright, s.head_deg_s});
+    Ray r{s.t, s.o, s.d, s.bright, s.head_deg_s};
+    r.cam = s.cam;
+    r.px = (float)s.px;
+    r.py = (float)s.py;
+    r.npx = s.npx;
+    r.peak = s.peak;
+    r.front = s.front;
+    r.R_head = s.R_head;
+    rays_.push_back(r);
   });
 }
 
@@ -81,6 +97,20 @@ void ReplayMetrics::OnClockSample(double hs) {
 
 void ReplayMetrics::OnEvent(const Event &e) {
   if (!e.code) return;
+  {  // LHSync QPro: counts
+    std::string code = e.code;
+    if (code == "head.pose_break") {
+      const std::string *v = FieldOf(e, "carried");
+      counts_[v && *v == "true" ? "pose_break_carried" : "pose_break_uncarried"]++;
+    } else if (code == "align.jump_undone" || code == "align.acquired" || code == "align.locked") {
+      counts_[code.substr(6)]++;
+    } else if (code == "align.candidate_refused" || code == "align.unlocked") {
+      const std::string *v = FieldOf(e, "reason");
+      counts_[code.substr(6) + "." + (v ? *v : std::string("none"))]++;
+    } else if (code == "timing.estimate") {
+      if (const std::string *v = FieldOf(e, "pose_delay_ms")) delays_.push_back({e.t, std::atof(v->c_str())});
+    }
+  }
   if (std::strcmp(e.code, "timing.estimate") == 0 && learned_t_ < 0) {
     learned_t_ = e.t;
     if (const std::string *v = FieldOf(e, "pose_delay_ms")) learned_ms_ = std::atof(v->c_str());
@@ -119,8 +149,7 @@ void ReplayMetrics::OnTick(double t, bool step) {
   st.locked = tk.locked;
   st.resets = s.resets();
   st.brk = EngineProbe::PoseBreaks(*core_);
-  std::vector<std::string> keys;
-  s.Stations(keys, st.S, st.Z);
+  s.Stations(st.keys, st.S, st.Z);
   steps_.push_back(std::move(st));
 }
 
@@ -171,8 +200,20 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
       have_prev = true;
     }
   }
-  // Sighting residuals after lock: bright sightings within GATE of a station under the fit of the next step.
-  std::vector<double> res, res_fast;
+  // Sighting residuals after lock: bright sightings within GATE of a station under the fit of the next step. The side
+  // cameras' only (the front cameras' dots go to their own figures and the breakdowns).
+  CameraRig rig;
+  RigTraits traits;
+  const bool have_rig = core_->Rig(rig, traits);
+  struct Res {
+    int cam;
+    bool front;
+    std::string key;
+    double ang, w, dx, dy;  // deg, deg/s, px (predicted minus seen; NaN when it doesn't project)
+    int region, npx, peak;  // region: row * kRegionCols + col, -1 unknown
+  };
+  std::vector<Res> all;
+  std::vector<double> res, res_fast, res_front;
   {
     size_t si = 0;
     for (const Ray &a : rays_) {
@@ -187,8 +228,29 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
       double ang;
       Solver::Nearest(P, Zq, a.o, a.d, k, ang);
       if (!(ang < GATE)) continue;
-      res.push_back(ang);
-      if (a.w >= kFastLo && a.w < kFastHi) res_fast.push_back(ang);
+      if (a.front) res_front.push_back(ang);
+      else {
+        res.push_back(ang);
+        if (a.w >= kFastLo && a.w < kFastHi) res_fast.push_back(ang);
+      }
+      Res r{a.cam, a.front, k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?"), ang, a.w, NAN, NAN, -1,
+            a.npx, a.peak};
+      if (have_rig && a.cam >= 0 && a.cam < kMaxCam && rig.cams[a.cam].valid) {
+        const RigCamera &c = rig.cams[a.cam];
+        if (c.w > 0 && c.h > 0) {
+          int col = std::min(kRegionCols - 1, std::max(0, (int)(a.px * kRegionCols / c.w)));
+          int row = std::min(kRegionRows - 1, std::max(0, (int)(a.py * kRegionRows / c.h)));
+          r.region = row * kRegionCols + col;
+        }
+        V3 dc = T(a.R_head * c.R) * (P[(size_t)k] - a.o);
+        if (dc.z > 0.05) {
+          double u, v;
+          c.lens.Distort(dc.x / dc.z, dc.y / dc.z, u, v);
+          r.dx = c.lens.cx + c.lens.fx * u / c.ir_scale - a.px;
+          r.dy = c.lens.cy + c.lens.fy * v / c.ir_scale - a.py;
+        }
+      }
+      all.push_back(std::move(r));
     }
   }
   // Jitter of the applied transform: 1 s windows while locked, rms spread of the target point (mm).
@@ -215,7 +277,7 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   {
     std::vector<const Ray *> br;
     for (auto &a : rays_)
-      if (a.bright) br.push_back(&a);
+      if (a.bright && !a.front) br.push_back(&a);  // LHSync QPro: the side cameras' only, as before the front dots
     double last = -1e18;
     for (size_t i = 0; i < steps_.size(); i++) {
       const Step &s = steps_[i];
@@ -264,6 +326,92 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   NumOrNull(w, "level_s", level_t_ >= 0 && two >= 0 ? level_t_ - two : NAN, 1e1);
   NumOrNull(w, "level_step_max_deg", level_steps_ ? level_step_max_ : NAN, 1e3);
   w.Key("level_source").Str(level_steps_ ? "cameras" : "none");
+
+  // LHSync QPro: the front cameras' dots, the breakdowns, the counts and the pose delay spread.
+  w.Key("residual_front_n").Int((int64_t)res_front.size());
+  NumOrNull(w, "residual_front_med_deg", Pct(res_front, 0.5), 1e4);
+  NumOrNull(w, "residual_front_p90_deg", Pct(res_front, 0.9), 1e4);
+  // A group of residuals: n, median, p90, and the median miss in pixels (signed, each axis).
+  auto group = [&](const std::vector<const Res *> &g) {
+    std::vector<double> a, dx, dy;
+    for (const Res *r : g) {
+      a.push_back(r->ang);
+      if (std::isfinite(r->dx)) { dx.push_back(r->dx); dy.push_back(r->dy); }
+    }
+    w.BeginObject();
+    w.Key("n").Int((int64_t)a.size());
+    NumOrNull(w, "med_deg", Pct(a, 0.5), 1e4);
+    NumOrNull(w, "p90_deg", Pct(a, 0.9), 1e4);
+    NumOrNull(w, "dx_px", Pct(dx, 0.5), 1e2);
+    NumOrNull(w, "dy_px", Pct(dy, 0.5), 1e2);
+    w.EndObject();
+  };
+  auto by = [&](const char *name, auto keyof) {
+    std::map<std::string, std::vector<const Res *>> m;
+    for (const Res &r : all) {
+      std::string k = keyof(r);
+      if (!k.empty()) m[k].push_back(&r);
+    }
+    w.Key(name).BeginObject();
+    for (auto &kv : m) {
+      w.Key(kv.first.c_str());
+      group(kv.second);
+    }
+    w.EndObject();
+  };
+  auto side = [](const Res &r) { return !r.front; };
+  by("by_camera", [](const Res &r) { return std::to_string(r.cam); });
+  by("by_station", [&](const Res &r) { return side(r) ? r.key : std::string(); });
+  by("by_station_front", [](const Res &r) { return r.front ? r.key : std::string(); });
+  by("by_region", [](const Res &r) {
+    if (r.region < 0) return std::string();
+    char b[32];
+    std::snprintf(b, sizeof b, "%d:r%dc%d", r.cam, r.region / kRegionCols, r.region % kRegionCols);
+    return std::string(b);
+  });
+  by("by_station_camera", [](const Res &r) { return r.key + "@" + std::to_string(r.cam); });
+  by("by_speed", [&](const Res &r) {
+    for (size_t i = 0; i + 1 < sizeof kSpeedEdges / sizeof *kSpeedEdges; i++)
+      if (side(r) && r.w >= kSpeedEdges[i] && r.w < kSpeedEdges[i + 1])
+        return Fmt("%02.0f-%02.0f", kSpeedEdges[i], kSpeedEdges[i + 1]);
+    return std::string();
+  });
+  by("by_npx", [&](const Res &r) {
+    for (size_t i = 0; i + 1 < sizeof kNpxEdges / sizeof *kNpxEdges; i++)
+      if (side(r) && r.npx >= kNpxEdges[i] && r.npx < kNpxEdges[i + 1])
+        return i + 2 < sizeof kNpxEdges / sizeof *kNpxEdges ? Fmt("%02d-%02d", kNpxEdges[i], kNpxEdges[i + 1] - 1)
+                                                            : Fmt("%02d+", kNpxEdges[i]);
+    return std::string();
+  });
+  by("by_peak", [&](const Res &r) {
+    for (size_t i = 0; i + 1 < sizeof kPeakEdges / sizeof *kPeakEdges; i++)
+      if (side(r) && r.peak >= kPeakEdges[i] && r.peak < kPeakEdges[i + 1])
+        return Fmt("%03d-%03d", kPeakEdges[i], kPeakEdges[i + 1] - 1);
+    return std::string();
+  });
+  w.Key("counts").BeginObject();
+  for (auto &kv : counts_) w.Key(kv.first.c_str()).Int(kv.second);
+  w.EndObject();
+  {
+    std::vector<double> v, sds;
+    std::map<long, std::vector<double>> bins;
+    for (auto &d : delays_) {
+      v.push_back(d.second);
+      bins[(long)std::floor((d.first - t0) / kDelayBin)].push_back(d.second);
+    }
+    for (auto &kv : bins) {
+      if (kv.second.size() < 3) continue;
+      double m = 0, s2 = 0;
+      for (double x : kv.second) m += x;
+      m /= (double)kv.second.size();
+      for (double x : kv.second) s2 += (x - m) * (x - m);
+      sds.push_back(std::sqrt(s2 / (double)kv.second.size()));
+    }
+    w.Key("pose_delay_estimates").Int((int64_t)v.size());
+    NumOrNull(w, "pose_delay_p10_ms", Pct(v, 0.1), 1e2);
+    NumOrNull(w, "pose_delay_p90_ms", Pct(v, 0.9), 1e2);
+    NumOrNull(w, "pose_delay_sd10_ms", Pct(sds, 0.5), 1e2);
+  }
   w.EndObject();
   return WriteFile(path, w.str());
 }

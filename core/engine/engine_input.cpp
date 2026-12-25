@@ -213,6 +213,13 @@ void EngineCore::Use(const Shot &f) {
     for (const Spot &b : bl) {
       V3 o, d;
       if (b.npx > traits_.blob_px_max || !rig_.Ray(cam, b.x10 / 10.0 - 0.5, b.y10 / 10.0 - 0.5, o, d)) continue;
+      if (probe_) {
+        ProbeSighting s;
+        s.t = t; s.cam = cam; s.o = p + R * o; s.d = R * d; s.bright = true; s.head_deg_s = w;
+        s.px = b.x10 / 10.0 - 0.5; s.py = b.y10 / 10.0 - 0.5; s.npx = b.npx; s.peak = b.peak; s.contrast = b.contrast;
+        s.front = true; s.R_head = R;
+        probe_(s);
+      }
       solver_.AddFront(t, p + R * o, R * d, cam);
     }
     return;
@@ -253,7 +260,13 @@ void EngineCore::Use(const Shot &f) {
     if (have_lag && cfg_.learn_timing) timing_.Record(grid_pc, o, d, hg, cam, b.peak >= kBright, sr);
     if (w > kWmax) { spots_.fast++; continue; }
     bool bright = b.peak >= kBright;
-    if (probe_) probe_({t, cam, p + R * o, R * d, bright, sr, w});
+    if (probe_) {
+      ProbeSighting s;
+      s.t = t; s.cam = cam; s.o = p + R * o; s.d = R * d; s.bright = bright; s.sr = sr; s.head_deg_s = w;
+      s.px = x10 / 10.0 - 0.5; s.py = y10 / 10.0 - 0.5; s.npx = npx; s.peak = b.peak; s.contrast = b.contrast;
+      s.R_head = R;
+      probe_(s);
+    }
     solver_.Add(t, p + R * o, R * d, hg, cam, bright, sr);  // dim ones too: they mark a starved room
     if (bright || solver_.starved()) spots_.used++;
     else spots_.dim++;

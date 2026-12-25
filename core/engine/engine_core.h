@@ -36,11 +36,17 @@ namespace lhsync {
 
 // A sighting as it goes to the solver, for measuring tools (core/engine/probe.h).
 struct ProbeSighting {
-  double t;
-  int cam;
+  double t = 0;
+  int cam = 0;
   V3 o, d;
-  bool bright;
-  double sr, head_deg_s;
+  bool bright = false;
+  double sr = 0, head_deg_s = 0;
+  // LHSync QPro: where it lies in the image and what the spot was, for the replay's breakdowns. px, py: pixel as
+  // CameraRig::Ray takes it (x10 / 10 - 0.5); R_head: the head rotation at t (camera rotation: R_head * rig R).
+  double px = 0, py = 0;
+  int npx = 0, peak = 0, contrast = 0;
+  bool front = false;  // a front camera's dot (Solver::AddFront): not in the solver's side-camera rays
+  M3 R_head;
 };
 
 struct CoreConfig {

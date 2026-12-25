@@ -1,6 +1,10 @@
 // Replay metrics without ground truth (lhsync_replay --metrics): lock, acquisitions, sighting residuals, the applied
 // transform against a fit of the rays on both sides, jitter, clock mapping steps, pose delay, level.
+// LHSync QPro: and the residuals broken down by camera, station, image region, head turn speed, spot size and peak,
+// with the miss in pixels (predicted minus seen); the front cameras' dots apart; counts of pose breaks, undone jumps,
+// refused candidates and unlocks by reason; the spread of the pose delay estimates.
 #pragma once
+#include <map>
 #include <string>
 #include <vector>
 
@@ -21,7 +25,17 @@ class ReplayMetrics {
   bool Write(const std::string &path, double t0, double t1);
 
  private:
-  struct Ray { double t; V3 o, d; bool bright; double w; };
+  struct Ray {
+    double t;
+    V3 o, d;
+    bool bright;
+    double w;
+    int cam = 0;           // LHSync QPro: the rest
+    float px = 0, py = 0;  // pixel (CameraRig::Ray's)
+    int npx = 0, peak = 0;
+    bool front = false;
+    M3 R_head;
+  };
   struct Tick { double t; bool locked, applied; X4 x; bool head; V3 at; };
   struct Step {
     double t;
@@ -29,6 +43,7 @@ class ReplayMetrics {
     X4 x;
     int resets, brk;
     std::vector<V3> S, Z;
+    std::vector<std::string> keys;  // LHSync QPro: the stations' keys, as S
   };
   EngineCore *core_;
   std::vector<Ray> rays_;
@@ -42,6 +57,9 @@ class ReplayMetrics {
   double learned_t_ = -1, learned_ms_ = 0;
   double level_t_ = -1, level_step_max_ = 0;
   int level_steps_ = 0;
+  // LHSync QPro: event counts (by reason where the event has one) and the pose delay estimates (t, ms).
+  std::map<std::string, int> counts_;
+  std::vector<std::pair<double, double>> delays_;
   V3 Target(const Tick *tk) const;
   const Tick *TickAt(double t) const;
 };
