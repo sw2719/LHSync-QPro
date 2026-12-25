@@ -10,7 +10,8 @@ SteamVR, or the app.
 
 - **Format 2** (`*.lhrec`): written by LHSync while Settings → Record every session is on, to `recordings` in the
   data folder (`%LOCALAPPDATA%\LHSync`), about 1.8 MB per minute. Starting one deletes the oldest beyond the 10 newest, or beyond 8 GB for the earlier
-  ones together (`service/recordings.h`): copy a recording worth keeping elsewhere.
+  ones together (`service/recordings.h`): move a recording worth keeping elsewhere, e.g. `recordings-kept` in the data
+  folder, which the benchmark reads too.
 - **Format 1** (`qlhs-*.txt`): LHSync QPro 1.x (`%LOCALAPPDATA%\QuestLHSync\recordings`); needs the camera calibration
   the 1.x driver used, `--legacy-calib %LOCALAPPDATA%\QuestLHSync\calib.json`.
 - **Save report** (Status tab) writes `reports\LHSync-report-<time>.zip`; its `recording.lhrec` is the last 10 minutes
@@ -103,7 +104,8 @@ python tools/bench.py --flag=--no-refine   # with an extra replay option
 python tools/bench.py --no-front --detail  # without the front cameras; per camera and station
 ```
 
-Defaults: recordings from `%LOCALAPPDATA%\LHSync\recordings` and `%LOCALAPPDATA%\QuestLHSync\recordings`, results in
+Defaults: recordings from `%LOCALAPPDATA%\LHSync\recordings`, `%LOCALAPPDATA%\LHSync\recordings-kept` and
+`%LOCALAPPDATA%\QuestLHSync\recordings`, results in
 `build\bench\run` (each recording's metrics and events, and `summary.json`), the baseline `build\bench\baseline.json`,
 3 replays at once. `--replay` takes another `lhsync_replay` (copy one aside to compare two builds while rebuilding);
 `--only <text>` limits the recordings. A recording without a lock has no figures. Results stay under `build\`.

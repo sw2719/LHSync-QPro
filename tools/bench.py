@@ -7,8 +7,9 @@ Usage:
                         [--flag <replay option>]... [--no-front] [--detail]
 
 --replay        default build/windows/bin/Release/lhsync_replay.exe.
---recordings    folders of recordings (*.lhrec, format 2; qlhs-*.txt, format 1); default %LOCALAPPDATA%\\LHSync\\recordings
-                and %LOCALAPPDATA%\\QuestLHSync\\recordings.
+--recordings    folders of recordings (*.lhrec, format 2; qlhs-*.txt, format 1); default %LOCALAPPDATA%\\LHSync\\recordings,
+                %LOCALAPPDATA%\\LHSync\\recordings-kept (moved there so LHSync's retention doesn't delete them) and
+                %LOCALAPPDATA%\\QuestLHSync\\recordings.
 --legacy-calib  calibration for format 1 recordings; default %LOCALAPPDATA%\\QuestLHSync\\calib.json.
 --out           folder of the run's metrics and events; default build/bench/run.
 --baseline      default build/bench/baseline.json.
@@ -160,6 +161,7 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     folders = a.recordings or [os.path.join(LOCAL, "LHSync", "recordings"),
+                               os.path.join(LOCAL, "LHSync", "recordings-kept"),
                                os.path.join(LOCAL, "QuestLHSync", "recordings")]
     recs = recordings(folders, a.only)
     if not recs:
