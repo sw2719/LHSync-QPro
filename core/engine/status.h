@@ -34,6 +34,7 @@ struct StationStatus {
   double distance_m = 0;   // m from the headset; 0 without an alignment
   int heard = 0;           // LHSync QPro: the channel the rotor check heard at its place; 0: not yet
   double heard_by = 0;     // by how much over the next rotor (0.05 and over: clearly)
+  double refined_mm = -1;  // LHSync QPro: station refinement's offset of its place (mm); < 0: none
 };
 
 struct EngineStatus {

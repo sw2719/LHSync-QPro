@@ -386,7 +386,7 @@ class RoomCanvas : public Widget {
     bool aligned = m_.aligned;
     if (st) {
       const StationInfo *si = StatusOf(m_, st->serial);
-      cv.FillRect(Rect{px, py, pw, 246}, 8, kPanel);
+      cv.FillRect(Rect{px, py, pw, 276}, 8, kPanel);
       cv.FillCircle(px + 26, py + 30, 6, SeenColor(si));
       cv.Text(px + 42, py + 37, st->serial, Type::Body, kText, Align::Left);
       ry = py + 76;
@@ -416,6 +416,9 @@ class RoomCanvas : public Widget {
         }
       }
       row(Str("room.channel"), ch, chc);
+      // LHSync QPro: how far station refinement moved its place
+      row(Str("room.refined"), si && Has(si->refined_mm) ? Fmt("%.1f mm", si->refined_mm) : std::string(Str("value.none")),
+          kText);
     } else {
       bool lights = view_.lights;
       cv.FillRect(Rect{px, py, pw, (aligned ? 90.0f : 120.0f) + (lights ? 30.0f : 0.0f)}, 8, kPanel);

@@ -114,6 +114,7 @@ StatusModel ParseStatus(const JVal &msg) {
         si.distance_m = Positive(&e, "distance_m");
         si.heard = I(&e, "heard", 0);
         si.heard_by = Has(N(&e, "heard_by")) ? N(&e, "heard_by") : 0;
+        si.refined_mm = NotNegative(&e, "refined_mm");
         s.stations.push_back(si);
       }
   if (const JVal *ls = msg.get("lights"))  // LHSync QPro: [x, y, z, sightings]

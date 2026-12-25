@@ -355,6 +355,8 @@ std::vector<Sample> PreviewSamples(const std::string &app_version) {
                                          {{-1.2f, 1.5f, 0.6f}, 90}})
       s.model.status.lights.push_back(l);
     if (n.find("selected") != std::string::npos) s.ui.room.selected = "LHB-1A2B3C4D";
+    for (auto &st : s.model.status.stations)  // LHSync QPro: station refinement's offset
+      if (st.serial == "LHB-1A2B3C4D") st.refined_mm = 4.8;
     if (n.compare(0, 3, "ko_") == 0) SetLanguage(s.model, "ko");
     if (s.model.status.stations.size() >= 2) {
       s.model.status.stations[0].heard = s.model.status.stations[0].channel;

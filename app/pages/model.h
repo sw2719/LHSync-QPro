@@ -24,6 +24,7 @@ struct StationInfo {
   double distance_m = kNone;
   int heard = 0;        // LHSync QPro: the channel the rotor check heard at its place; 0: not yet
   double heard_by = 0;  // by how much over the next rotor (0.05 and over: clearly)
+  double refined_mm = kNone;  // LHSync QPro: station refinement's offset of its place (mm); NaN: none
 };
 
 // LHSync QPro: a bright spot no base station explains (the engine's light map), headset space.

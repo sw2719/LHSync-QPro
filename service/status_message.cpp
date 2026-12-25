@@ -81,6 +81,7 @@ std::string StatusJson(const StatusInput &in, bool for_file) {
     w.Key("serial").Str(serial).Key("generation").Int(GenerationNumber(s.generation)).Key("channel").Int(s.channel);
     w.Key("support").Int(s.support).Key("seen_s").Num(s.seen_s).Key("distance_m").Num(s.distance_m);
     w.Key("heard").Int(s.heard).Key("heard_by").Num(s.heard_by);  // LHSync QPro
+    w.Key("refined_mm").Num(s.refined_mm);
     w.EndObject();
   }
   w.EndArray();

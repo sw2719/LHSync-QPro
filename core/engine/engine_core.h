@@ -134,6 +134,7 @@ class EngineCore {
       double last_seen = -1, dist = 0;
       int heard = 0;        // LHSync QPro: the channel the rotor check heard at its place (Solver::heard); 0: none yet
       double heard_by = 0;  // by how much over the next rotor
+      double refined_mm = -1;  // LHSync QPro: station refinement's offset (mm); < 0: none
     };
     std::vector<St> st;
     std::vector<MappedLight> lights;  // LHSync QPro: the light map's lights, headset space

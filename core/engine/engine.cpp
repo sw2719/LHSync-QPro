@@ -289,6 +289,7 @@ EngineStatus Engine::GetStatus(double now) {
     ss.distance_m = e.dist;
     ss.heard = e.heard;
     ss.heard_by = e.heard_by;
+    ss.refined_mm = e.refined_mm;  // LHSync QPro
     s.stations.push_back(ss);
   }
   s.lights = st.lights;  // LHSync QPro
@@ -1437,12 +1438,14 @@ EngineCore::Status EngineCore::GetStatus(double now) {
   V3 head;
   bool hh = poses_.Latest(head);
   const std::map<std::string, Solver::Heard> heard = solver_.heard();
+  const std::map<std::string, V3> refined = solver_.StationOffsets();  // LHSync QPro
   for (size_t i = 0; i < keys.size(); i++) {
     Status::St e;
     e.serial = keys[i];
     e.anchor = sfile_.loaded && keys[i] == sfile_.anchor;
     e.measured = solver_.measured(keys[i]);
     if (auto h = heard.find(keys[i]); h != heard.end()) e.heard = h->second.ch, e.heard_by = h->second.by;
+    if (auto r = refined.find(keys[i]); r != refined.end()) e.refined_mm = norm(r->second) * 1000;  // LHSync QPro
     auto it = st.per.find(keys[i]);
     e.support = it == st.per.end() ? 0 : it->second;
     auto lt = st.last.find(keys[i]);
