@@ -99,6 +99,11 @@ class EngineCore {
   // A station's place moved by off (reference frame, m) in the solver (measuring tools; LHSync QPro).
   void SetStationOffset(const std::string &key, V3 off) { solver_.SetStationOffset(key, off); }
   void SetRefine(bool on) { solver_.SetRefine(on); }  // LHSync QPro: station refinement (kRefineEvery), on by default
+  // LHSync QPro, experiments: the front dots in the running fit; their frames' time moved by dt (s, later positive)
+  void SetFrontFit(bool on, double dt) {
+    solver_.SetFrontFit(on);
+    front_dt_ = dt;
+  }
   // Worker thread. The frame the gravity filter levels: C (lighthouse space to the reference frame before the gravity
   // tilt), the frame's turn on top of it now, the reference frame's key.
   bool GravityFrame(M3 &C, M3 &turn, std::string &key);
@@ -244,6 +249,7 @@ class EngineCore {
   double watch_span_ = 0;
   double brk_t_ = -1e18;  // LHSync QPro: time of the last uncarried break
   double forced_delay_ = -1;  // LHSync QPro: ForcePoseDelay's, kept by ApplyTiming; < 0: none
+  double front_dt_ = 0;       // LHSync QPro: SetFrontFit's
   StepStat last_st_;
   std::atomic<long> nframes_{0};
   Spots spots_;  // under net_

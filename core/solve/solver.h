@@ -141,6 +141,7 @@ class Solver {
     s_off_[key] = off;
   }
   void SetRefine(bool on) { refine_on_ = on; }
+  void SetFrontFit(bool on) { front_fit_ = on; }  // an experiment: the front dots in the running fit too
   // Forgets the learned offsets (the stations moved).
   void ResetRefine() {
     std::lock_guard<std::mutex> g(m_);
@@ -180,7 +181,7 @@ class Solver {
   std::vector<float> ra_;
   std::map<std::string, std::pair<V3, M3>> S_;
   std::map<std::string, V3> s_off_;  // LHSync QPro: SetStationOffset's (under m_)
-  bool refine_on_ = true;
+  bool refine_on_ = true, front_fit_ = false;
   double last_refine_ = -1e18;
   std::map<std::string, V3> refine_said_;
   void Refine(double now, const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z);

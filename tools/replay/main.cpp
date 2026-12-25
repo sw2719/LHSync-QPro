@@ -422,7 +422,8 @@ bool ScanMeta(FILE *f, JVal &meta) {
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--list-headsets") == 0) return ListHeadsets();
   std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp, lightsp;
-  bool gravity = false, learn_timing = false, no_lock = false, front = false, no_refine = false;
+  bool gravity = false, learn_timing = false, no_lock = false, front = false, no_refine = false, front_fit = false;
+  double front_dt_ms = 0;
   double start = 0, stop = INFINITY;
   double force_delay_ms = NAN;  // LHSync QPro: --pose-delay
   std::string delay_file;        // LHSync QPro: --pose-delay-file
@@ -441,6 +442,8 @@ int main(int argc, char **argv) {
     else if (a == "--learn-timing") learn_timing = true;
     else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
     else if (a == "--no-refine") no_refine = true;  // LHSync QPro: station refinement off
+    else if (a == "--front-fit") front_fit = true;  // LHSync QPro, experiment: front dots in the running fit
+    else if (a == "--front-dt" && i + 1 < argc) front_dt_ms = atof(argv[++i]);  // ms, front frames' time moved
     else if (a == "--front") front = true;      // LHSync QPro: the front cameras' G lines are used
     else if (a == "--lights" && i + 1 < argc) lightsp = argv[++i];  // LHSync QPro: the light map at the end
     else if (a == "--pose-delay" && i + 1 < argc) force_delay_ms = atof(argv[++i]);  // LHSync QPro: fixed, ms
@@ -500,6 +503,7 @@ int main(int argc, char **argv) {
   engine.SetFrontCameras(front);
   for (auto &so : station_offsets) engine.SetStationOffset(so.first, so.second);
   if (no_refine) engine.SetRefine(false);
+  if (front_fit || front_dt_ms != 0) engine.SetFrontFit(front_fit, front_dt_ms / 1000);
   if (std::isfinite(force_delay_ms)) {  // LHSync QPro: a fixed pose delay (without --learn-timing it stays)
     if (learn_timing) {
       fprintf(stderr, "--pose-delay and --learn-timing exclude each other\n");

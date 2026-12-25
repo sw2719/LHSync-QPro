@@ -89,6 +89,7 @@ class Engine {
   void ForcePoseDelay(double s);
   void SetStationOffset(const std::string &key, V3 off);  // LHSync QPro: measuring tools
   void SetRefine(bool on);  // LHSync QPro: station refinement, on by default
+  void SetFrontFit(bool on, double dt);  // LHSync QPro: experiments
   // The camera spots so far and what became of them, one line.
   std::string SpotSummary();
 

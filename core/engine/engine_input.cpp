@@ -242,6 +242,7 @@ void EngineCore::Use(const Shot &f) {
   double w;
   if (f.front) {  // LHSync QPro: a front camera's dots, as sightings kept apart; no timing, lamp or frame records
     while (!front_recs_.empty() && front_recs_.front().tg < grid_pc - kFrontKeep) front_recs_.pop_front();
+    const double t = f.t + front_dt_;
     if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) return;
     for (const Spot &b : bl) {
       V3 o, d;

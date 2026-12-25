@@ -347,6 +347,7 @@ bool Engine::WillStep(double now) const { return impl_->core->WillStep(now); }
 void Engine::ForcePoseDelay(double s) { impl_->core->ForcePoseDelay(s); }
 void Engine::SetStationOffset(const std::string &key, V3 off) { impl_->core->SetStationOffset(key, off); }
 void Engine::SetRefine(bool on) { impl_->core->SetRefine(on); }
+void Engine::SetFrontFit(bool on, double dt) { impl_->core->SetFrontFit(on, dt); }
 
 std::string Engine::SpotSummary() {
   std::vector<Field> f;
@@ -386,7 +387,7 @@ void EngineCore::Retime(double old_e, double new_e) {
   std::vector<V3> FO, FD;
   std::vector<int> FC;
   for (auto &r : front_recs_) {
-    double t = r.tg - new_e, w;
+    double t = r.tg - new_e + front_dt_, w;
     M3 R;
     V3 p;
     if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) continue;

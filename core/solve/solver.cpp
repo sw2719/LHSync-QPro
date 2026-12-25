@@ -513,6 +513,15 @@ StepStat Solver::Step(double /*now*/) {
           l = std::max(l, fr.T[n]);
         }
       }
+      if (front_fit_ && rf.size() > r.size()) {  // LHSync QPro, an experiment: the front dots in the fit too
+        FitR f2 = Fit(x_, S, Z, rf, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
+        if (f2.ok) {
+          x_ = f2.x;
+          if (f2.cond || !has_anchor_) { anchor_ = f2.x; has_anchor_ = true; }
+          st.cond = f2.cond;
+          Predict(x_, S, Z, P, Zq);
+        }
+      }
       std::vector<int> cnt;
       Support(x_, S, Z, rf, INLIER, cnt);
       std::vector<double> in;
