@@ -58,6 +58,13 @@ struct Overlay::Impl {
 
   bool Init() {
     vr::EVRInitError err = vr::VRInitError_None;
+    // LHSync QPro: a background app first, which never starts SteamVR: no server, or one shutting down, and it fails.
+    // An overlay app's VR_Init starts vrmonitor when there's no server: right after SteamVR closed, while the last
+    // status still named SteamVR the host, that brought vrmonitor back with "A key component of SteamVR isn't working
+    // properly (309)".
+    vr::VR_Init(&err, vr::VRApplication_Background);
+    if (err != vr::VRInitError_None) return false;
+    vr::VR_Shutdown();
     vr::VR_Init(&err, vr::VRApplication_Overlay);
     if (err != vr::VRInitError_None) return false;
     if (vr::VROverlay()->CreateDashboardOverlay(kKey, kName, &main, &thumb) != vr::VROverlayError_None) {
