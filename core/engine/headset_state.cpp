@@ -174,6 +174,10 @@ void EngineCore::ApplyHeadset() {
 
 // pose_delay_ of the current streamer from timings_ (st_m_ held); the default when it has none.
 void EngineCore::ApplyTiming() {
+  if (forced_delay_ >= 0) {  // LHSync QPro
+    pose_delay_ = forced_delay_;
+    return;
+  }
   auto it = timings_.find(streamer_);
   if (!streamer_.empty() && it != timings_.end() && cfg_.learn_timing) {
     pose_delay_ = it->second;

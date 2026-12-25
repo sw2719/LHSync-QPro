@@ -37,7 +37,7 @@ class ReplayMetrics {
     M3 R_head;
     float vx = 0, vy = 0;  // image flow (px/s)
   };
-  struct Tick { double t; bool locked, applied; X4 x; bool head; V3 at; };
+  struct Tick { double t; bool locked, applied; X4 x; bool head; V3 at; double delay = 0; };  // delay: pose delay (s)
   struct Step {
     double t;
     bool has_x, locked;

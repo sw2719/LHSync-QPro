@@ -34,7 +34,7 @@ int Usage() {
   fprintf(stderr,
           "usage: lhsync_replay <recording> [--legacy-calib <file>] [--dir <folder>] [--out <file>] [--xf <file>]\n"
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
-          "                     [--learn-timing] [--no-lock] [--front] [--lights <file>]\n"
+          "                     [--learn-timing | --pose-delay <ms>] [--no-lock] [--front] [--lights <file>]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
@@ -146,6 +146,9 @@ struct Replay {
   long ticks = 0;
   bool started = false;
   double t0 = 0, tnow = 0, next_status = 0;
+  // LHSync QPro: --pose-delay-file, (s after the first input, delay s), in time order; the next one to apply
+  std::vector<std::pair<double, double>> delays;
+  size_t next_delay = 0;
 
   // The first input line: the replay clock starts.
   void Start(double pc) {
@@ -288,14 +291,19 @@ void RunFormat1(FILE *f, Replay &r, const std::function<void(double)> &on_first,
 }
 
 // Format 2: the rig from C records, the streamer from M records, ticks from T lines; E and W lines are skipped.
-bool RunFormat2(FILE *f, Replay &r, const std::function<void(double)> &on_first, long &nl) {
+bool RunFormat2(FILE *f, Replay &r, const std::function<void(double)> &on_first, long &nl, double stop) {
   CameraFrame frame;
   std::string line;
+  double first_pc = NAN;  // LHSync QPro: --stop, s after the first timed line
   while (ReadLine(f, line)) {
     double pc;
     char kind;
     const char *rest;
     if (!Split(line, pc, kind, rest)) continue;
+    if (pc > 0 && std::isnan(first_pc)) first_pc = pc;
+    if (pc > 0 && pc > first_pc + stop) break;
+    while (pc > 0 && r.next_delay < r.delays.size() && pc >= first_pc + r.delays[r.next_delay].first)
+      r.engine.ForcePoseDelay(r.delays[r.next_delay++].second);
     nl++;
     if (kind == 'C') {
       long len = std::strtol(rest, nullptr, 10);
@@ -415,6 +423,8 @@ int main(int argc, char **argv) {
   std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp, lightsp;
   bool gravity = false, learn_timing = false, no_lock = false, front = false;
   double start = 0, stop = INFINITY;
+  double force_delay_ms = NAN;  // LHSync QPro: --pose-delay
+  std::string delay_file;        // LHSync QPro: --pose-delay-file
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--legacy-calib" && i + 1 < argc) calib = argv[++i];
@@ -430,6 +440,8 @@ int main(int argc, char **argv) {
     else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
     else if (a == "--front") front = true;      // LHSync QPro: the front cameras' G lines are used
     else if (a == "--lights" && i + 1 < argc) lightsp = argv[++i];  // LHSync QPro: the light map at the end
+    else if (a == "--pose-delay" && i + 1 < argc) force_delay_ms = atof(argv[++i]);  // LHSync QPro: fixed, ms
+    else if (a == "--pose-delay-file" && i + 1 < argc) delay_file = argv[++i];  // LHSync QPro: "<s> <ms>" lines
     else if (a == "--start" && i + 1 < argc) start = atof(argv[++i]);
     else if (a == "--stop" && i + 1 < argc) stop = atof(argv[++i]);
     else if (a.size() > 2 && a.compare(0, 2, "--") == 0) return Usage();
@@ -472,9 +484,17 @@ int main(int argc, char **argv) {
     fprintf(stderr, "M record engine: learn_timing %d arrival_clock %d learn_grid %d per_headset_state %d\n",
             cfg.learn_timing, cfg.arrival_clock, cfg.learn_grid, cfg.per_headset_state);
   if (learn_timing) cfg.learn_timing = true;
+  if (std::isfinite(force_delay_ms) || !delay_file.empty()) cfg.learn_timing = false;  // LHSync QPro: forced delays hold
   Engine engine(cfg, sink);
   engine.SetLockAlignment(!no_lock);
   engine.SetFrontCameras(front);
+  if (std::isfinite(force_delay_ms)) {  // LHSync QPro: a fixed pose delay (without --learn-timing it stays)
+    if (learn_timing) {
+      fprintf(stderr, "--pose-delay and --learn-timing exclude each other\n");
+      return 2;
+    }
+    engine.ForcePoseDelay(force_delay_ms / 1000);
+  }
   std::unique_ptr<ReplayMetrics> metrics;
   if (!metricsp.empty() && EngineProbe::Last()) metrics.reset(new ReplayMetrics(EngineProbe::Last()));
   sink.metrics = metrics.get();
@@ -507,6 +527,16 @@ int main(int argc, char **argv) {
   };
 
   Replay r{engine, sink};
+  if (!delay_file.empty()) {  // LHSync QPro
+    FILE *df = fopen(delay_file.c_str(), "r");
+    if (!df) {
+      fprintf(stderr, "cannot open %s\n", delay_file.c_str());
+      return 1;
+    }
+    double ts, ms;
+    while (fscanf(df, "%lf %lf", &ts, &ms) == 2) r.delays.push_back({ts, ms / 1000});
+    fclose(df);
+  }
   r.metrics = metrics.get();
   r.out = outp.empty() ? nullptr : fopen(outp.c_str(), "w");
   r.xf = xfp.empty() ? nullptr : fopen(xfp.c_str(), "w");
@@ -515,7 +545,7 @@ int main(int argc, char **argv) {
   long nl = 0;
   auto wall = std::chrono::steady_clock::now();
   bool ok = true;
-  if (format2) ok = RunFormat2(f, r, on_first, nl);
+  if (format2) ok = RunFormat2(f, r, on_first, nl, stop);
   else RunFormat1(f, r, on_first, nl, start, stop);
   fclose(f);
   if (!ok) fprintf(stderr, "%s: truncated C record\n", log.c_str());

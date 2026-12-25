@@ -128,6 +128,7 @@ void ReplayMetrics::OnTick(double t, bool step) {
   tk.t = t;
   tk.locked = EngineProbe::Locked(*core_);
   tk.applied = EngineProbe::Applied(*core_, tk.x);
+  tk.delay = EngineProbe::PoseDelay(*core_);
   double th;
   const PoseHistory &ph = EngineProbe::poses(*core_);
   V3 head;
@@ -208,6 +209,7 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   RigTraits traits;
   const bool have_rig = core_->Rig(rig, traits);
   struct Res {
+    double t;
     int cam;
     bool front;
     std::string key;
@@ -250,7 +252,7 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
         res.push_back(ang);
         if (a.w >= kFastLo && a.w < kFastHi) res_fast.push_back(ang);
       }
-      Res r{a.cam, a.front, k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?"), ang, a.w, NAN, NAN,
+      Res r{a.t, a.cam, a.front, k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?"), ang, a.w, NAN, NAN,
             a.vx, a.vy, -1, a.npx, a.peak};
       if (have_rig && a.cam >= 0 && a.cam < kMaxCam && rig.cams[a.cam].valid) {
         const RigCamera &c = rig.cams[a.cam];
@@ -408,6 +410,66 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   });
   // Per camera (and station at a camera): the miss as a constant offset (bx, by) plus a time offset tau, miss = (bx,
   // by) - flow * tau, by least squares, again without the points over 3 times the median distance from the first fit.
+  // Offset (bx, by) and time offset tau of a group of residuals, as timefit below; false with under 30.
+  auto solve3 = [&](std::vector<const Res *> g, double sol[3]) {
+    sol[0] = sol[1] = sol[2] = NAN;
+    for (int pass = 0; pass < 2 && g.size() >= 30; pass++) {
+      double A[3][4] = {};
+      for (const Res *r : g) {
+        double jx[3] = {1, 0, -r->vx}, jy[3] = {0, 1, -r->vy};
+        for (int i = 0; i < 3; i++) {
+          for (int j = 0; j < 3; j++) A[i][j] += jx[i] * jx[j] + jy[i] * jy[j];
+          A[i][3] += jx[i] * r->dx + jy[i] * r->dy;
+        }
+      }
+      for (int i = 0; i < 3; i++) {
+        int p = i;
+        for (int j = i + 1; j < 3; j++)
+          if (std::fabs(A[j][i]) > std::fabs(A[p][i])) p = j;
+        if (std::fabs(A[p][i]) < 1e-12) return false;
+        for (int j = 0; j < 4; j++) std::swap(A[i][j], A[p][j]);
+        for (int j = 0; j < 3; j++) {
+          if (j == i) continue;
+          double f = A[j][i] / A[i][i];
+          for (int l = 0; l < 4; l++) A[j][l] -= f * A[i][l];
+        }
+      }
+      for (int i = 0; i < 3; i++) sol[i] = A[i][3] / A[i][i];
+      if (pass == 1) break;
+      std::vector<double> e;
+      for (const Res *r : g) e.push_back(std::hypot(r->dx - sol[0] + r->vx * sol[2], r->dy - sol[1] + r->vy * sol[2]));
+      double lim = 3 * Pct(e, 0.5);
+      std::vector<const Res *> keep;
+      for (size_t i = 0; i < g.size(); i++)
+        if (e[i] <= lim) keep.push_back(g[i]);
+      g.swap(keep);
+    }
+    return std::isfinite(sol[2]);
+  };
+  // Per minute, the side cameras: the time offset left in the applied pose delay, and the applied delay meanwhile.
+  {
+    std::map<long, std::vector<const Res *>> mins;
+    for (const Res &r : all)
+      if (!r.front && std::isfinite(r.dx) && std::isfinite(r.vx)) mins[(long)std::floor((r.t - t0) / 60)].push_back(&r);
+    w.Key("timefit_minutes").BeginArray();
+    for (auto &kv : mins) {
+      double sol[3];
+      if (kv.second.size() < 200 || !solve3(kv.second, sol)) continue;
+      double d = 0;
+      int nd = 0;
+      for (const Res *r : kv.second) {
+        const Tick *tk = TickAt(r->t);
+        if (tk) { d += tk->delay; nd++; }
+      }
+      w.BeginObject();
+      w.Key("min").Int(kv.first);
+      w.Key("n").Int((int64_t)kv.second.size());
+      NumOrNull(w, "tau_ms", sol[2] * 1e3, 1e2);
+      NumOrNull(w, "applied_ms", nd ? d / nd * 1e3 : NAN, 1e2);
+      w.EndObject();
+    }
+    w.EndArray();
+  }
   auto timefit = [&](const char *name, auto keyof) {
     std::map<std::string, std::vector<const Res *>> m;
     for (const Res &r : all)

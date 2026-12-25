@@ -94,7 +94,8 @@ class EngineCore {
   // 20 Hz. The transform for the lighthouse devices.
   Transform Tick(double now);
   bool WillStep(double now) const { return now - last_step_ >= kStepEvery; }
-  void ForcePoseDelay(double e) { pose_delay_ = e; }
+  // The pose delay (s), held through headset changes (measuring tools; LHSync QPro).
+  void ForcePoseDelay(double e) { pose_delay_ = forced_delay_ = e; }
   // Worker thread. The frame the gravity filter levels: C (lighthouse space to the reference frame before the gravity
   // tilt), the frame's turn on top of it now, the reference frame's key.
   bool GravityFrame(M3 &C, M3 &turn, std::string &key);
@@ -239,6 +240,7 @@ class EngineCore {
   double watch_from_ = -1;  // LHSync QPro: a resumption under watch (kStaleWatch), its time; < 0: none
   double watch_span_ = 0;
   double brk_t_ = -1e18;  // LHSync QPro: time of the last uncarried break
+  double forced_delay_ = -1;  // LHSync QPro: ForcePoseDelay's, kept by ApplyTiming; < 0: none
   StepStat last_st_;
   std::atomic<long> nframes_{0};
   Spots spots_;  // under net_
