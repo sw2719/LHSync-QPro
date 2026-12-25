@@ -378,6 +378,22 @@ void EngineCore::Retime(double old_e, double new_e) {
     A.push_back(r.sr);
   }
   solver_.Replace(rec.front().tg - old_e, T, O, D, G, C, B, A);
+  // LHSync QPro: the front cameras' dots, as Use takes them
+  if (front_recs_.empty()) return;
+  std::vector<double> FT;
+  std::vector<V3> FO, FD;
+  std::vector<int> FC;
+  for (auto &r : front_recs_) {
+    double t = r.tg - new_e, w;
+    M3 R;
+    V3 p;
+    if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) continue;
+    FT.push_back(t);
+    FO.push_back(p + R * r.od);
+    FD.push_back(R * r.dd);
+    FC.push_back(r.cam);
+  }
+  solver_.ReplaceFront(front_recs_.front().tg - old_e, FT, FO, FD, FC);
 }
 
 static std::string Join(const std::string &dir, const char *name) {
@@ -954,6 +970,7 @@ void EngineCore::DropBefore(double t) {
   }
   std::lock_guard<std::mutex> g(net_);
   timing_.DropBefore(t + pose_delay_);
+  while (!front_recs_.empty() && front_recs_.front().tg < t + pose_delay_) front_recs_.pop_front();  // LHSync QPro
 }
 
 // A jump between two poses under kBrkJumpGap apart: the head stayed, the headset space moved by J = pose_b *

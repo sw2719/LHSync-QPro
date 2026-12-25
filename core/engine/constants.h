@@ -40,6 +40,9 @@ constexpr double kPoseDelayArrival = 0.020;  // s. Pose delay with the arrival c
 constexpr double kPoseDelayDefault = 0.015;  // s. Pose delay with the round-trip clock before one is learned.
 constexpr double kPoseWait = 0.1;  // s. A camera frame waits this long for the head pose after its pose time.
 
+// LHSync QPro: the front cameras' dots kept for Retime (s): the running fit's window.
+constexpr double kFrontKeep = 300.0;
+
 // Sightings.
 constexpr double kWmax = 60.0;  // deg/s. Spots while the head turns faster are not used.
 constexpr int kLampPx = 20;     // px. Blobs this large are steady lights for the frozen-pose check.

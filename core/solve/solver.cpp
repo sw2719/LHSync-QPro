@@ -153,6 +153,17 @@ void Solver::AddFront(double t, V3 o, V3 d, int cam) {
   ft_.push_back(t); fo_.push_back(o); fd_.push_back(d); fc_.push_back(cam);
 }
 
+void Solver::ReplaceFront(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
+                          const std::vector<int> &C) {
+  std::lock_guard<std::mutex> g(m_);
+  size_t j = std::lower_bound(ft_.begin(), ft_.end(), from) - ft_.begin();
+  ft_.resize(j); fo_.resize(j); fd_.resize(j); fc_.resize(j);
+  ft_.insert(ft_.end(), T.begin(), T.end());
+  fo_.insert(fo_.end(), O.begin(), O.end());
+  fd_.insert(fd_.end(), D.begin(), D.end());
+  fc_.insert(fc_.end(), C.begin(), C.end());
+}
+
 Rays Solver::GetFront(double t0) {
   std::lock_guard<std::mutex> g(m_);
   if (!ft_.empty() && ft_.front() < ft_.back() - kKeep) {

@@ -75,6 +75,8 @@ ReplayMetrics::ReplayMetrics(EngineCore *core) : core_(core) {
     r.peak = s.peak;
     r.front = s.front;
     r.R_head = s.R_head;
+    r.vx = (float)s.vx;
+    r.vy = (float)s.vy;
     rays_.push_back(r);
   });
 }
@@ -210,6 +212,7 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
     bool front;
     std::string key;
     double ang, w, dx, dy;  // deg, deg/s, px (predicted minus seen; NaN when it doesn't project)
+    double vx, vy;          // image flow, px/s
     int region, npx, peak;  // region: row * kRegionCols + col, -1 unknown
   };
   std::vector<Res> all;
@@ -233,8 +236,8 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
         res.push_back(ang);
         if (a.w >= kFastLo && a.w < kFastHi) res_fast.push_back(ang);
       }
-      Res r{a.cam, a.front, k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?"), ang, a.w, NAN, NAN, -1,
-            a.npx, a.peak};
+      Res r{a.cam, a.front, k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?"), ang, a.w, NAN, NAN,
+            a.vx, a.vy, -1, a.npx, a.peak};
       if (have_rig && a.cam >= 0 && a.cam < kMaxCam && rig.cams[a.cam].valid) {
         const RigCamera &c = rig.cams[a.cam];
         if (c.w > 0 && c.h > 0) {
@@ -389,6 +392,66 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
         return Fmt("%03d-%03d", kPeakEdges[i], kPeakEdges[i + 1] - 1);
     return std::string();
   });
+  // Per camera (and station at a camera): the miss as a constant offset (bx, by) plus a time offset tau, miss = (bx,
+  // by) - flow * tau, by least squares, again without the points over 3 times the median distance from the first fit.
+  auto timefit = [&](const char *name, auto keyof) {
+    std::map<std::string, std::vector<const Res *>> m;
+    for (const Res &r : all)
+      if (std::isfinite(r.dx) && std::isfinite(r.vx)) {
+        std::string k = keyof(r);
+        if (!k.empty()) m[k].push_back(&r);
+      }
+    w.Key(name).BeginObject();
+    for (auto &kv : m) {
+      std::vector<const Res *> g = kv.second;
+      double sol[3] = {NAN, NAN, NAN};
+      std::vector<double> flow;
+      for (const Res *r : g) flow.push_back(std::hypot(r->vx, r->vy));
+      for (int pass = 0; pass < 2 && g.size() >= 30; pass++) {
+        double A[3][4] = {};
+        for (const Res *r : g) {
+          double jx[3] = {1, 0, -r->vx}, jy[3] = {0, 1, -r->vy};
+          for (int i = 0; i < 3; i++) {
+            for (int j = 0; j < 3; j++) A[i][j] += jx[i] * jx[j] + jy[i] * jy[j];
+            A[i][3] += jx[i] * r->dx + jy[i] * r->dy;
+          }
+        }
+        bool ok = true;
+        for (int i = 0; i < 3 && ok; i++) {  // Gauss-Jordan with partial pivoting
+          int p = i;
+          for (int j = i + 1; j < 3; j++)
+            if (std::fabs(A[j][i]) > std::fabs(A[p][i])) p = j;
+          if (std::fabs(A[p][i]) < 1e-12) { ok = false; break; }
+          for (int j = 0; j < 4; j++) std::swap(A[i][j], A[p][j]);
+          for (int j = 0; j < 3; j++) {
+            if (j == i) continue;
+            double f = A[j][i] / A[i][i];
+            for (int l = 0; l < 4; l++) A[j][l] -= f * A[i][l];
+          }
+        }
+        if (!ok) break;
+        for (int i = 0; i < 3; i++) sol[i] = A[i][3] / A[i][i];
+        if (pass == 1) break;
+        std::vector<double> e;
+        for (const Res *r : g) e.push_back(std::hypot(r->dx - sol[0] + r->vx * sol[2], r->dy - sol[1] + r->vy * sol[2]));
+        double lim = 3 * Pct(e, 0.5);
+        std::vector<const Res *> keep;
+        for (size_t i = 0; i < g.size(); i++)
+          if (e[i] <= lim) keep.push_back(g[i]);
+        g.swap(keep);
+      }
+      w.Key(kv.first.c_str()).BeginObject();
+      w.Key("n").Int((int64_t)g.size());
+      NumOrNull(w, "bias_x_px", sol[0], 1e2);
+      NumOrNull(w, "bias_y_px", sol[1], 1e2);
+      NumOrNull(w, "tau_ms", sol[2] * 1e3, 1e2);
+      NumOrNull(w, "flow_med_pxs", Pct(flow, 0.5), 1e1);
+      w.EndObject();
+    }
+    w.EndObject();
+  };
+  timefit("timefit_camera", [](const Res &r) { return std::to_string(r.cam); });
+  timefit("timefit_station_camera", [](const Res &r) { return r.key + "@" + std::to_string(r.cam); });
   w.Key("counts").BeginObject();
   for (auto &kv : counts_) w.Key(kv.first.c_str()).Int(kv.second);
   w.EndObject();

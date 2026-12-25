@@ -11,6 +11,25 @@
 
 namespace lhsync {
 
+namespace {
+
+// LHSync QPro, the sighting probe: pixel (CameraRig::Ray's) of world direction d in camera c turned by Rw (world <-
+// camera); false behind the camera.
+bool PixelOf(const RigCamera &c, const M3 &Rw, V3 d, double &x, double &y) {
+  V3 dc = T(Rw) * d;
+  if (!(dc.z > 0.05)) return false;
+  double u, v;
+  c.lens.Distort(dc.x / dc.z, dc.y / dc.z, u, v);
+  x = c.lens.cx + c.lens.fx * u / c.ir_scale;
+  y = c.lens.cy + c.lens.fy * v / c.ir_scale;
+  return true;
+}
+
+constexpr double kProbeFlowDt = 0.02;  // s
+
+}  // namespace
+
+
 bool EngineCore::SetCalibration(const std::string &json, std::string *err) {
   std::lock_guard<std::mutex> g(net_);
   CameraRig rig;
@@ -201,6 +220,19 @@ bool EngineCore::OnFrame(double pc, const CameraFrame &frame) {
   return true;
 }
 
+// LHSync QPro: the sighting probe's image flow of s (vx, vy).
+void EngineCore::ProbeFlow(ProbeSighting &s) const {
+  s.vx = s.vy = std::numeric_limits<double>::quiet_NaN();
+  M3 R0;
+  V3 p0;
+  if (s.cam < 0 || s.cam >= kMaxCam || !rig_.cams[s.cam].valid || !poses_.At(s.t - kProbeFlowDt, R0, p0)) return;
+  const RigCamera &c = rig_.cams[s.cam];
+  double x1, y1, x0, y0;
+  if (!PixelOf(c, s.R_head * c.R, s.d, x1, y1) || !PixelOf(c, R0 * c.R, s.d, x0, y0)) return;
+  s.vx = (x1 - x0) / kProbeFlowDt;
+  s.vy = (y1 - y0) / kProbeFlowDt;
+}
+
 void EngineCore::Use(const Shot &f) {
   const double t = f.t, hg = f.hg, grid_pc = f.grid_pc;
   const int cam = f.cam, nb = (int)f.bl.size();
@@ -209,6 +241,7 @@ void EngineCore::Use(const Shot &f) {
   M3 R; V3 p;
   double w;
   if (f.front) {  // LHSync QPro: a front camera's dots, as sightings kept apart; no timing, lamp or frame records
+    while (!front_recs_.empty() && front_recs_.front().tg < grid_pc - kFrontKeep) front_recs_.pop_front();
     if (!poses_.At(t, R, p) || !poses_.Speed(t, w) || poses_.Still(t) || w > kWmax) return;
     for (const Spot &b : bl) {
       V3 o, d;
@@ -218,9 +251,11 @@ void EngineCore::Use(const Shot &f) {
         s.t = t; s.cam = cam; s.o = p + R * o; s.d = R * d; s.bright = true; s.head_deg_s = w;
         s.px = b.x10 / 10.0 - 0.5; s.py = b.y10 / 10.0 - 0.5; s.npx = b.npx; s.peak = b.peak; s.contrast = b.contrast;
         s.front = true; s.R_head = R;
+        ProbeFlow(s);
         probe_(s);
       }
       solver_.AddFront(t, p + R * o, R * d, cam);
+      front_recs_.push_back({grid_pc - (have_lag ? 0.0 : kLagFallback), o, d, cam});  // t = tg - pose delay
     }
     return;
   }
@@ -265,6 +300,7 @@ void EngineCore::Use(const Shot &f) {
       s.t = t; s.cam = cam; s.o = p + R * o; s.d = R * d; s.bright = bright; s.sr = sr; s.head_deg_s = w;
       s.px = x10 / 10.0 - 0.5; s.py = y10 / 10.0 - 0.5; s.npx = npx; s.peak = b.peak; s.contrast = b.contrast;
       s.R_head = R;
+      ProbeFlow(s);
       probe_(s);
     }
     solver_.Add(t, p + R * o, R * d, hg, cam, bright, sr);  // dim ones too: they mark a starved room

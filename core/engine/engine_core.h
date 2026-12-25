@@ -47,6 +47,9 @@ struct ProbeSighting {
   int npx = 0, peak = 0, contrast = 0;
   bool front = false;  // a front camera's dot (Solver::AddFront): not in the solver's side-camera rays
   M3 R_head;
+  // How fast the sighting's direction crosses the image as the head turns (px/s, from the head rotation kProbeFlowDt
+  // s before t; NaN unknown): a time offset tau moves the spot by (vx, vy) * tau.
+  double vx = 0, vy = 0;
 };
 
 struct CoreConfig {
@@ -186,6 +189,14 @@ class EngineCore {
   Solver solver_;
   LightMap light_map_;  // LHSync QPro: the bright spots no base station explains, for the Room page
   PoseTiming timing_;
+  // LHSync QPro: the front cameras' dots as they came (frame time on the PC clock, ray in headset space), for Retime: a
+  // new pose delay moves them as it moves the side cameras' sightings. The last kFrontKeep s (under net_).
+  struct FrontRec {
+    double tg;
+    V3 od, dd;
+    int cam;
+  };
+  std::deque<FrontRec> front_recs_;
   std::atomic<double> pose_delay_{kPoseDelayDefault};
   std::atomic<bool> timing_learned_{false};
   std::atomic<int> hmd_src_{0};  // the head poses lately: 1 from the host, 2 head samples on the headset's clock
@@ -272,6 +283,7 @@ class EngineCore {
   void ClearAlignment();
   void Retime(double old_e, double new_e);
   bool CarryJump(const PoseBreak &pb);
+  void ProbeFlow(ProbeSighting &s) const;  // LHSync QPro: the sighting probe's image flow
   void DropBefore(double t);
   // LHSync QPro: a break the alignment doesn't follow, at t: the solver's (unlock, sightings before t dropped, heights
   // forgotten), the worn devices' and timing records before t, the light map; the event with fields f.

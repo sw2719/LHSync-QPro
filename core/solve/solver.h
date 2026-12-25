@@ -81,6 +81,9 @@ class Solver {
   // Quest Pro's front cameras catch a station's faint dot in about half their short frames while it's within ~45 deg of
   // their axis, mostly where no side camera has it in view (straight ahead, lying back).
   void AddFront(double t, V3 o, V3 d, int cam);
+  // LHSync QPro: replaces the front dots at or after from (Retime).
+  void ReplaceFront(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
+                    const std::vector<int> &C);
   void SetStation(const std::string &serial, V3 p, const M3 &R);
   void SetChannel(const std::string &serial, int channel);
   void SetFramePeriod(double p) { frame_p_ = p; }  // s between short frames
