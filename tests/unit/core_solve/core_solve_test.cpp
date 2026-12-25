@@ -1,9 +1,11 @@
 // Solver functions on made-up data: three stations, a head walking a circle, rays from the head to each station.
 #include <cmath>
+#include <map>
 #include <string>
 #include <vector>
 
 #include "core/solve/body.h"
+#include "core/solve/constants.h"
 #include "core/solve/identity.h"
 #include "core/solve/solver.h"
 #include "third_party/doctest/doctest.h"
@@ -314,4 +316,115 @@ TEST_CASE("mirror: no tie between candidates under ACQ / 2 support") {
   }
   CHECK(!s.has_x());
   CHECK(!ev.Has("mirror.tie "));
+}
+
+// LHSync QPro: station refinement (Solver::Refine through Step). The rays come from the stations' true places; the
+// solver is given places off by err (reference frame, m) and learns offsets toward the truth.
+namespace {
+
+std::map<std::string, V3> Refined(const Room &room, const std::vector<V3> &err, double secs, bool on = true,
+                                  size_t stations = 3) {
+  Events ev;
+  Solver s(ev.Fn(), 1, {});
+  s.SetRefine(on);
+  Room told = room;
+  told.keys.resize(stations);
+  told.S.resize(stations);
+  for (size_t k = 0; k < stations; k++) told.S[k] = room.S[k] + err[k];
+  told.Place(s);
+  Room seen = room;  // the rays: true places
+  seen.keys.resize(stations);
+  seen.S.resize(stations);
+  REQUIRE(Acquires(s, seen, 0));
+  for (double t = 40; t < secs; t += 1) {
+    seen.Rays(s, t, t + 1);
+    s.Step(t + 1);
+  }
+  return s.StationOffsets();
+}
+
+V3 OffsetOf(const std::map<std::string, V3> &m, const std::string &k) {
+  auto it = m.find(k);
+  return it == m.end() ? V3{} : it->second;
+}
+
+}  // namespace
+
+TEST_CASE("refine: a station told 1 cm low is learned, less the shift the alignment takes") {
+  Room room;
+  // Station 2 told 1 cm low: the truth is 1 cm up from it. A shift of all three is the alignment's, so the offsets
+  // share it out: station 2 about +2/3 cm, the other two about -1/3 cm each, up.
+  auto m = Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300);
+  REQUIRE(m.size() == 3);
+  CHECK(OffsetOf(m, "LHB-00000002").y == doctest::Approx(0.0067).epsilon(0.25));
+  CHECK(OffsetOf(m, "LHB-00000001").y == doctest::Approx(-0.0033).epsilon(0.4));
+  CHECK(OffsetOf(m, "LHB-00000003").y == doctest::Approx(-0.0033).epsilon(0.4));
+  for (auto &kv : m) CHECK(norm(kv.second) <= kRefineMax + 1e-9);
+}
+
+TEST_CASE("refine: a shift or a turn of all the stations is the alignment's, not learned") {
+  Room room;
+  auto shifted = Refined(room, {V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}}, 300);
+  for (auto &kv : shifted) CHECK(norm(kv.second) < 0.0015);
+  std::vector<V3> turned;
+  for (const V3 &p : room.S) turned.push_back(Ry(0.004) * p - p);  // all turned 0.23 deg about the vertical
+  auto t = Refined(room, turned, 300);
+  for (auto &kv : t) CHECK(norm(kv.second) < 0.0015);
+}
+
+TEST_CASE("refine: nothing is learned along a station's line of sight") {
+  Room room;
+  // Station 3 told 1 cm further out along the line from the head's circle to it.
+  V3 along = room.S[2] - V3{0, 1.6, 0};
+  along = along * (0.01 / norm(along));
+  auto m = Refined(room, {V3{}, V3{}, along}, 300);
+  V3 o = OffsetOf(m, "LHB-00000003");
+  V3 u = along * (1 / norm(along));
+  CHECK(std::fabs(dot(o, u)) < 0.0015);
+}
+
+TEST_CASE("refine: an exact room, two stations or the switch off learn nothing") {
+  Room room;
+  for (auto &kv : Refined(room, {V3{}, V3{}, V3{}}, 300)) CHECK(norm(kv.second) < 0.001);
+  CHECK(Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300, false).empty());
+  CHECK(Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300, true, 2).empty());
+}
+
+TEST_CASE("refine: ResetRefine forgets; SetStationOffset moves a station where the solver uses it") {
+  Events ev;
+  Solver s(ev.Fn(), 1, {});
+  Room room;
+  room.Place(s);
+  s.SetStationOffset("LHB-00000002", V3{0, 0.01, 0});
+  std::vector<std::string> keys;
+  std::vector<V3> S, Z;
+  s.Stations(keys, S, Z);
+  REQUIRE(keys.size() == 3);
+  CHECK(S[1].y == doctest::Approx(room.S[1].y + 0.01));
+  CHECK(S[0].y == doctest::Approx(room.S[0].y));
+  s.ResetRefine();
+  CHECK(s.StationOffsets().empty());
+  s.Stations(keys, S, Z);
+  CHECK(S[1].y == doctest::Approx(room.S[1].y));
+}
+
+TEST_CASE("refine: a new alignment over kRefineKeep away forgets the offsets, a near one keeps them; so does DropStations") {
+  Events ev;
+  Solver s(ev.Fn(), 1, {});
+  Room room;
+  room.Place(s);
+  X4 x{room.truth.yaw, room.truth.t.x, room.truth.t.y, room.truth.t.z};
+  s.Reset(x);
+  s.SetStationOffset("LHB-00000002", V3{0, 0.005, 0});
+  X4 near = x;
+  near[1] += 0.05;  // every station 5 cm away
+  s.Reset(near);
+  CHECK(s.StationOffsets().size() == 1);
+  X4 far = near;
+  far[1] += 0.2;  // 20 cm
+  s.Reset(far);
+  CHECK(s.StationOffsets().empty());
+  s.SetStationOffset("LHB-00000002", V3{0, 0.005, 0});
+  s.DropStations();
+  CHECK(s.StationOffsets().empty());
 }

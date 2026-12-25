@@ -21,6 +21,12 @@ Solver::Solver(EmitFn emit, uint64_t seed, std::map<std::string, V3> fix)
     : fix_(std::move(fix)), emit_(std::move(emit)), rng_(seed) {}
 
 void Solver::Reset(const X4 &x) {
+  if (has_x_) {  // LHSync QPro: offsets learned under an alignment this far off may hold some of its error
+    std::vector<std::string> keys;
+    std::vector<V3> S, Z;
+    Stations(keys, S, Z);
+    if (Apart(x, x_, S) > kRefineKeep) ResetRefine();
+  }
   x_ = x; has_x_ = true;
   resets_++;
   anchor_ = x; has_anchor_ = true;
@@ -212,6 +218,8 @@ void Solver::DropStations() {
   std::lock_guard<std::mutex> g(m_);
   S_.clear();
   ch_.clear();
+  s_off_.clear();  // LHSync QPro
+  refine_said_.clear();
 }
 
 void Solver::Add(double t, V3 o, V3 d, double gt, int cam, bool bright, double sr) {

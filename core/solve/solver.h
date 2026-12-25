@@ -146,6 +146,7 @@ class Solver {
   void ResetRefine() {
     std::lock_guard<std::mutex> g(m_);
     s_off_.clear();
+    refine_said_.clear();
   }
   std::map<std::string, V3> StationOffsets() const {
     std::lock_guard<std::mutex> g(m_);
@@ -183,7 +184,7 @@ class Solver {
   std::map<std::string, V3> s_off_;  // LHSync QPro: SetStationOffset's (under m_)
   bool refine_on_ = true, front_fit_ = false;
   double last_refine_ = -1e18;
-  std::map<std::string, V3> refine_said_;
+  std::map<std::string, V3> refine_said_;  // under m_
   void Refine(double now, const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z);
   std::map<std::string, int> ch_;
   std::map<std::string, V3> fix_;

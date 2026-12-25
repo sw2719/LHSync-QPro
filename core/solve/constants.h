@@ -140,6 +140,7 @@ constexpr double kRefinePrior = 0.01;  // m
 constexpr double kRefineGain = 0.3;
 constexpr double kRefineMax = 0.02;    // m
 constexpr double kRefineSay = 0.002;   // m: a change this large since the last station.refined is reported
+constexpr double kRefineKeep = 0.10;   // m: a new alignment moving a station further forgets the offsets
 
 // The kept height: the time the locked and pinned fit held each height (kHeightBin steps).
 constexpr double kHeightBin = 0.05;    // m
