@@ -90,6 +90,16 @@ def scenarios():
         s["report_errors"] = [{"stations": ["LHB-00000002"], "p_m": [round(x * cm / 100, 6) for x in u]}]
         out.append(s)
 
+    # LHSync QPro: station refinement. Three stations, the second reported 1 cm low and 0.7 cm aside.
+    for on in (True, False):
+        s = base("refine_station_low_1cm" + ("" if on else "_off"), "Three stations; station 2 reported 1 cm low and "
+                 "0.7 cm along x%s." % ("" if on else "; station refinement off"), 600)
+        s["stations"].append(station(3, (2.4, 2.2, -2.4), channel=3))
+        s["report_errors"] = [{"stations": ["LHB-00000002"], "p_m": [0.007, -0.01, 0.0]}]
+        if not on:
+            s["commands"] = [{"t_s": 0, "command": "refine_off"}]
+        out.append(s)
+
     s = base("pose_break", "Head poses and camera frames stop at 120 s for 20 s; headset space then moved by 25 deg "
              "and 0.45 m; no worn device.")
     s["host_events"] = [{"kind": "break", "t_s": 120, "duration_s": 20, "yaw_deg": 25, "t_m": [0.4, 0.0, -0.2]}]

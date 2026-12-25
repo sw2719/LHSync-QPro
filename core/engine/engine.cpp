@@ -345,6 +345,8 @@ void Engine::SetDigest(FILE *f) { impl_->core->SetDigest(f); }
 bool Engine::WillStep(double now) const { return impl_->core->WillStep(now); }
 
 void Engine::ForcePoseDelay(double s) { impl_->core->ForcePoseDelay(s); }
+void Engine::SetStationOffset(const std::string &key, V3 off) { impl_->core->SetStationOffset(key, off); }
+void Engine::SetRefine(bool on) { impl_->core->SetRefine(on); }
 
 std::string Engine::SpotSummary() {
   std::vector<Field> f;
@@ -685,6 +687,7 @@ void EngineCore::LayoutStep(const std::map<std::string, std::pair<V3, M3>> &raw,
     left_since_ = now;
     solver_.DropHeights();
     solver_.Unlock("room_reset");
+    solver_.ResetRefine();  // LHSync QPro
     frame_resets_++;
     emit_("room.reset", why);
     frame_.Update(raw);
@@ -1074,7 +1077,10 @@ Transform EngineCore::TickStep(double now) {
         else moved = std::max(moved, norm(kv.second.first - it->second));
       }
       bool drop = !same || moved >= kEpochMoved;
-      if (drop) solver_.StationsMoved(now);
+      if (drop) {
+        solver_.StationsMoved(now);
+        solver_.ResetRefine();  // LHSync QPro: the refined offsets were the old places'
+      }
       std::vector<Field> f{FInt("epoch", (int64_t)epoch)};
       if (same) f.push_back(FNum("moved_mm", moved * 1000, 1));
       f.push_back(FBool("sightings_dropped", drop));
@@ -1111,6 +1117,7 @@ Transform EngineCore::TickStep(double now) {
         SaveRoom();
         solver_.DropHeights();
         solver_.Unlock("anchor_moved");  // lighthouse space moved: the alignment does too
+        solver_.ResetRefine();             // LHSync QPro
         emit_("room.anchor_moved", {FStr("anchor", sfile_.anchor)});
       }
     }

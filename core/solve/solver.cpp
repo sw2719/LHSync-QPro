@@ -2,6 +2,7 @@
 #include "core/solve/solver.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -35,6 +36,117 @@ void Solver::Unlock(const char *reason) {
   locked_ = false;
   lock_since_ = net_since_ = -1;
   net_in_ = net_view_ = 0;
+}
+
+void Solver::Refine(double now, const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z) {
+  Rays r = Bright(GetRays(std::max(now - WIN, since_)));
+  std::vector<V3> P, Zq;
+  Predict(x_, S, Z, P, Zq);
+  const size_t ns = S.size();
+  std::vector<std::array<double, 12>> A(ns);  // per station: 3x3 normal matrix and right side
+  std::vector<int> cnt(ns, 0);
+  std::vector<V3> sight(ns, V3{});  // sum of the directions from the head to the station
+  for (auto &a : A) a.fill(0);
+  const double sa = kRefineSigma / kDeg;  // rad
+  for (size_t n = 0; n < r.size(); n++) {
+    int k;
+    double ang;
+    Nearest(P, Zq, r.O[n], r.D[n], k, ang);
+    if (k < 0 || !(ang < INLIER)) continue;  // deg
+    V3 u = P[(size_t)k] - r.O[n], d = r.D[n];
+    double q = ang / kRefineCauchy, dist = norm(u), s = sa * dist, w = 1 / (1 + q * q) / (s * s);
+    double M[3][3], dv[3] = {d.x, d.y, d.z}, uv[3] = {u.x, u.y, u.z};
+    for (int i = 0; i < 3; i++)
+      for (int j = 0; j < 3; j++) M[i][j] = (i == j ? 1.0 : 0.0) - dv[i] * dv[j];
+    auto &a = A[(size_t)k];
+    for (int i = 0; i < 3; i++) {
+      double mu = 0;
+      for (int j = 0; j < 3; j++) {
+        a[i * 3 + j] += w * M[i][j];
+        mu += M[i][j] * uv[j];
+      }
+      a[9 + i] -= w * mu;  // the offset moves the station by delta: residual M (u + delta)
+    }
+    cnt[(size_t)k]++;
+    sight[(size_t)k] += d;
+  }
+  for (size_t k = 0; k < ns; k++)
+    if (cnt[k] < kRefineMin) return;
+  // Each station's delta (headset space), turned into the reference frame. The prior is on the whole offset (the one
+  // held plus delta): along a station's line of sight, which a seated head barely changes, it stays where it is.
+  std::vector<V3> dl(ns);
+  const M3 back = Ry(-x_[0]), fwd = Ry(x_[0]);
+  std::map<std::string, V3> held;
+  {
+    std::lock_guard<std::mutex> g(m_);
+    held = s_off_;
+  }
+  const double pw = 1 / (kRefinePrior * kRefinePrior);
+  for (size_t k = 0; k < ns; k++) {
+    auto it = held.find(keys[k]);
+    V3 o = it == held.end() ? V3{} : fwd * it->second;
+    double ov[3] = {o.x, o.y, o.z};
+    double m[3][4];
+    for (int i = 0; i < 3; i++) {
+      for (int j = 0; j < 3; j++) m[i][j] = A[k][i * 3 + j] + (i == j ? pw : 0.0);
+      m[i][3] = A[k][9 + i] - pw * ov[i];
+    }
+    for (int i = 0; i < 3; i++) {  // Gauss-Jordan; the prior keeps it regular
+      int p = i;
+      for (int j = i + 1; j < 3; j++)
+        if (std::fabs(m[j][i]) > std::fabs(m[p][i])) p = j;
+      for (int j = 0; j < 4; j++) std::swap(m[i][j], m[p][j]);
+      for (int j = 0; j < 3; j++) {
+        if (j == i) continue;
+        double f = m[j][i] / m[i][i];
+        for (int l = 0; l < 4; l++) m[j][l] -= f * m[i][l];
+      }
+    }
+    V3 dw{m[0][3] / m[0][0], m[1][3] / m[1][1], m[2][3] / m[2][2]};
+    double sn = norm(sight[k]);
+    if (sn > 0) {  // across the mean line of sight only; the part of the held offset along it goes too
+      V3 s = sight[k] * (1 / sn);
+      dw = dw - s * dot(dw + o, s);
+    }
+    dl[k] = back * dw;
+    if (!std::isfinite(dl[k].x + dl[k].y + dl[k].z)) return;
+  }
+  // The part an alignment makes: a shift of all (the mean) and a turn of all about the vertical through their centre.
+  V3 mean{}, c{};
+  for (size_t k = 0; k < ns; k++) { mean += dl[k]; c += S[k]; }
+  mean = mean * (1.0 / (double)ns);
+  c = c * (1.0 / (double)ns);
+  double num = 0, den = 0;
+  std::vector<V3> tk(ns);
+  for (size_t k = 0; k < ns; k++) {
+    V3 rk = S[k] - c;
+    tk[k] = V3{rk.z, 0, -rk.x};  // vertical axis cross rk
+    dl[k] = dl[k] - mean;
+    num += dot(tk[k], dl[k]);
+    den += dot(tk[k], tk[k]);
+  }
+  double om = den > 1e-9 ? num / den : 0;
+  std::vector<std::pair<std::string, V3>> said;
+  bool say = false;
+  {
+    std::lock_guard<std::mutex> g(m_);
+    for (size_t k = 0; k < ns; k++) {
+      V3 &o = s_off_[keys[k]];
+      o = o + (dl[k] - tk[k] * om) * kRefineGain;
+      double n = norm(o);
+      if (n > kRefineMax) o = o * (kRefineMax / n);
+      auto it = refine_said_.find(keys[k]);
+      if (it == refine_said_.end() || norm(o - it->second) >= kRefineSay) say = true;
+    }
+    if (say)
+      for (size_t k = 0; k < ns; k++) {
+        refine_said_[keys[k]] = s_off_[keys[k]];
+        said.push_back({keys[k], s_off_[keys[k]]});
+      }
+  }
+  for (auto &s : said)
+    emit_("station.refined", {FStr("station", s.first), FNum("x_mm", s.second.x * 1000, 1),
+                              FNum("y_mm", s.second.y * 1000, 1), FNum("z_mm", s.second.z * 1000, 1)});
 }
 
 bool Solver::Blind(double t0, int &in_view, int &seen) {
@@ -212,7 +324,12 @@ Rays Solver::GetRays(double t0) {
 void Solver::Stations(std::vector<std::string> &keys, std::vector<V3> &S, std::vector<V3> &Z) const {
   std::lock_guard<std::mutex> g(m_);
   keys.clear(); S.clear(); Z.clear();
-  for (auto &kv : S_) { keys.push_back(kv.first); S.push_back(kv.second.first); Z.push_back(kv.second.second.col(2)); }
+  for (auto &kv : S_) {
+    keys.push_back(kv.first);
+    auto off = s_off_.find(kv.first);  // LHSync QPro
+    S.push_back(off == s_off_.end() ? kv.second.first : kv.second.first + off->second);
+    Z.push_back(kv.second.second.col(2));
+  }
 }
 
 bool Solver::KeptHeight(const std::map<int, double> &held, double &h) {
@@ -474,6 +591,15 @@ StepStat Solver::Step(double /*now*/) {
                                FNum("lamp_area_cm2", kMaxSource * 1e4, 0)});
     }
     dot_ = v;
+  }
+  // LHSync QPro: station refinement (kRefineEvery)
+  if (refine_on_ && has_x_ && st.cond && st.has_per && S.size() >= 3 && now - last_refine_ >= kRefineEvery) {
+    int held_all = 0;
+    for (auto &kv : st.per) held_all += kv.second >= kHeldN;
+    if (held_all == (int)S.size()) {
+      last_refine_ = now;
+      Refine(now, keys, S, Z);
+    }
   }
   // Every station holds the alignment (kHeldN) for kLockAfter: it is locked.
   int held = 0;

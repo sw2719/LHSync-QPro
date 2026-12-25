@@ -34,7 +34,8 @@ int Usage() {
   fprintf(stderr,
           "usage: lhsync_replay <recording> [--legacy-calib <file>] [--dir <folder>] [--out <file>] [--xf <file>]\n"
           "                     [--events <file>] [--digest <file>] [--record <file>] [--metrics <file>]\n"
-          "                     [--learn-timing | --pose-delay <ms>] [--no-lock] [--front] [--lights <file>]\n"
+          "                     [--learn-timing | --pose-delay <ms> | --pose-delay-file <file>] [--no-lock] [--front]\n"
+          "                     [--lights <file>] [--stop <s>] [--station-offset <key>,<x>,<y>,<z>]... [--no-refine]\n"
           "       lhsync_replay <recording> --gravity [--out <file>] [--metrics <file>]\n"
           "       lhsync_replay --list-headsets\n");
   return 2;
@@ -421,10 +422,11 @@ bool ScanMeta(FILE *f, JVal &meta) {
 int main(int argc, char **argv) {
   if (argc == 2 && strcmp(argv[1], "--list-headsets") == 0) return ListHeadsets();
   std::string log, calib, dir, outp, xfp, digestp, eventsp, recordp, metricsp, lightsp;
-  bool gravity = false, learn_timing = false, no_lock = false, front = false;
+  bool gravity = false, learn_timing = false, no_lock = false, front = false, no_refine = false;
   double start = 0, stop = INFINITY;
   double force_delay_ms = NAN;  // LHSync QPro: --pose-delay
   std::string delay_file;        // LHSync QPro: --pose-delay-file
+  std::vector<std::pair<std::string, V3>> station_offsets;  // LHSync QPro: --station-offset key,x,y,z (cm)
   for (int i = 1; i < argc; i++) {
     std::string a = argv[i];
     if (a == "--legacy-calib" && i + 1 < argc) calib = argv[++i];
@@ -438,10 +440,18 @@ int main(int argc, char **argv) {
     else if (a == "--gravity") gravity = true;
     else if (a == "--learn-timing") learn_timing = true;
     else if (a == "--no-lock") no_lock = true;  // LHSync QPro: the alignment lock off
+    else if (a == "--no-refine") no_refine = true;  // LHSync QPro: station refinement off
     else if (a == "--front") front = true;      // LHSync QPro: the front cameras' G lines are used
     else if (a == "--lights" && i + 1 < argc) lightsp = argv[++i];  // LHSync QPro: the light map at the end
     else if (a == "--pose-delay" && i + 1 < argc) force_delay_ms = atof(argv[++i]);  // LHSync QPro: fixed, ms
     else if (a == "--pose-delay-file" && i + 1 < argc) delay_file = argv[++i];  // LHSync QPro: "<s> <ms>" lines
+    else if (a == "--station-offset" && i + 1 < argc) {  // LHSync QPro: a station moved, reference frame, cm
+      std::string v = argv[++i];
+      size_t c = v.find(',');
+      double x, y, z;
+      if (c == std::string::npos || std::sscanf(v.c_str() + c + 1, "%lf,%lf,%lf", &x, &y, &z) != 3) return Usage();
+      station_offsets.push_back({v.substr(0, c), V3{x / 100, y / 100, z / 100}});
+    }
     else if (a == "--start" && i + 1 < argc) start = atof(argv[++i]);
     else if (a == "--stop" && i + 1 < argc) stop = atof(argv[++i]);
     else if (a.size() > 2 && a.compare(0, 2, "--") == 0) return Usage();
@@ -488,6 +498,8 @@ int main(int argc, char **argv) {
   Engine engine(cfg, sink);
   engine.SetLockAlignment(!no_lock);
   engine.SetFrontCameras(front);
+  for (auto &so : station_offsets) engine.SetStationOffset(so.first, so.second);
+  if (no_refine) engine.SetRefine(false);
   if (std::isfinite(force_delay_ms)) {  // LHSync QPro: a fixed pose delay (without --learn-timing it stays)
     if (learn_timing) {
       fprintf(stderr, "--pose-delay and --learn-timing exclude each other\n");

@@ -954,6 +954,7 @@ bool Simulator::Run(const RunOptions &options, Metrics &mt, std::string *error) 
       if (c == "realign") engine.Realign();
       else if (c == "reset_room") engine.ResetRoom();
       else if (c == "lock_off" || c == "lock_on") engine.SetLockAlignment(c == "lock_on");  // LHSync QPro
+      else if (c == "refine_off" || c == "refine_on") engine.SetRefine(c == "refine_on");
       else engine.SetPaused(c == "pause");
     }
     Transform x = engine.Tick(pc);

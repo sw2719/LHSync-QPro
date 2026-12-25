@@ -122,6 +122,25 @@ constexpr double kNetWin = 20.0;      // s
 constexpr double kNetFor = 20.0;      // s
 constexpr int kNetIn = 3;
 constexpr int kNetView = 150;
+// Station refinement (LHSync QPro). SteamVR's places of the stations can be a few mm off where every camera sees them:
+// 2026-12-24 (4 h, three stations) the side and the front cameras alike saw one 0.5 cm below its place; moving the
+// three by what their sightings showed took the median miss from 0.201 to 0.169 deg and the hindsight error from 1.9
+// to 1.4 mm, and the offsets of one session did most of that for the other. Every kRefineEvery s, with three stations
+// or more, a conditioned fit every station holds (kHeldN): each station's offset from the bright sightings within
+// INLIER of it (each ray's distance from the station, sigma kRefineSigma deg at its distance, Cauchy-weighted at
+// kRefineCauchy deg, a prior of kRefinePrior m), stations with kRefineMin such sightings or more; the part an alignment
+// would make (a shift of all, a turn of all about the vertical) is taken out; a kRefineGain share of the rest is added,
+// each offset at most kRefineMax m. Only across each station's mean line of sight: along it a seated head's sightings
+// barely tell (a first try let the offsets grow to the cap, 3 cm, along those lines). Reset when the stations move.
+constexpr double kRefineEvery = 30.0;  // s
+constexpr int kRefineMin = 200;
+constexpr double kRefineSigma = 0.2;   // deg
+constexpr double kRefineCauchy = 0.3;  // deg
+constexpr double kRefinePrior = 0.01;  // m
+constexpr double kRefineGain = 0.3;
+constexpr double kRefineMax = 0.02;    // m
+constexpr double kRefineSay = 0.002;   // m: a change this large since the last station.refined is reported
+
 // The kept height: the time the locked and pinned fit held each height (kHeightBin steps).
 constexpr double kHeightBin = 0.05;    // m
 constexpr double kHeightTol = 0.2;     // m

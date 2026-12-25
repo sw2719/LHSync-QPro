@@ -96,6 +96,9 @@ class EngineCore {
   bool WillStep(double now) const { return now - last_step_ >= kStepEvery; }
   // The pose delay (s), held through headset changes (measuring tools; LHSync QPro).
   void ForcePoseDelay(double e) { pose_delay_ = forced_delay_ = e; }
+  // A station's place moved by off (reference frame, m) in the solver (measuring tools; LHSync QPro).
+  void SetStationOffset(const std::string &key, V3 off) { solver_.SetStationOffset(key, off); }
+  void SetRefine(bool on) { solver_.SetRefine(on); }  // LHSync QPro: station refinement (kRefineEvery), on by default
   // Worker thread. The frame the gravity filter levels: C (lighthouse space to the reference frame before the gravity
   // tilt), the frame's turn on top of it now, the reference frame's key.
   bool GravityFrame(M3 &C, M3 &turn, std::string &key);

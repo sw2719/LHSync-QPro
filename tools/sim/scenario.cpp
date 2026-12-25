@@ -182,8 +182,8 @@ bool ParseScenario(const std::string &text, Scenario &s, std::string *error) {
       r.Str(v, w, "command", c.command);
       // LHSync QPro: lock_off, lock_on: the setting lock_alignment
       if (r.ok && c.command != "realign" && c.command != "reset_room" && c.command != "pause" && c.command != "resume" &&
-          c.command != "lock_off" && c.command != "lock_on")
-        r.Fail(w + ".command is not realign, reset_room, pause, resume, lock_off or lock_on");
+          c.command != "lock_off" && c.command != "lock_on" && c.command != "refine_off" && c.command != "refine_on")
+        r.Fail(w + ".command is not realign, reset_room, pause, resume, lock_off, lock_on, refine_off or refine_on");
       if (r.ok && !s.commands.empty() && c.t_s < s.commands.back().t_s) r.Fail(w + ".t_s is before the command before it");
       s.commands.push_back(c);
     }

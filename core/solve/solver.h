@@ -134,6 +134,22 @@ class Solver {
   struct Meter { std::vector<double> shown, after; };
   void SetShown(const X4 &x) { shown_ = x; has_shown_ = true; }
   std::map<std::string, Meter> TakeMeter() { std::map<std::string, Meter> m; m.swap(meter_); return m; }
+  // LHSync QPro: a station's place moved by off (reference frame, m) wherever the solver uses it; station refinement
+  // (kRefineEvery) learns them, a measuring tool can set them.
+  void SetStationOffset(const std::string &key, V3 off) {
+    std::lock_guard<std::mutex> g(m_);
+    s_off_[key] = off;
+  }
+  void SetRefine(bool on) { refine_on_ = on; }
+  // Forgets the learned offsets (the stations moved).
+  void ResetRefine() {
+    std::lock_guard<std::mutex> g(m_);
+    s_off_.clear();
+  }
+  std::map<std::string, V3> StationOffsets() const {
+    std::lock_guard<std::mutex> g(m_);
+    return s_off_;
+  }
   // Stations sorted by key, as the solver uses them: positions S and facing axes Z (reference frame).
   void Stations(std::vector<std::string> &keys, std::vector<V3> &S, std::vector<V3> &Z) const;
   bool measured(const std::string &serial) const { return fix_.count(serial) && !stale_.count(serial); }
@@ -163,6 +179,11 @@ class Solver {
   std::vector<char> rb_;
   std::vector<float> ra_;
   std::map<std::string, std::pair<V3, M3>> S_;
+  std::map<std::string, V3> s_off_;  // LHSync QPro: SetStationOffset's (under m_)
+  bool refine_on_ = true;
+  double last_refine_ = -1e18;
+  std::map<std::string, V3> refine_said_;
+  void Refine(double now, const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z);
   std::map<std::string, int> ch_;
   std::map<std::string, V3> fix_;
   std::set<std::string> stale_;
