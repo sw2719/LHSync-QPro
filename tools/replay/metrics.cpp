@@ -217,6 +217,14 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   };
   std::vector<Res> all;
   std::vector<double> res, res_fast, res_front;
+  // Per station: each sighting's miss as the vector from the station to the nearest point of the ray, turned back
+  // into the reference frame (the alignment's yaw undone); for the station offsets below.
+  struct Miss {
+    V3 e, o, d, P;
+    double yaw;
+    bool front;
+  };
+  std::map<std::string, std::vector<Miss>> misses;
   {
     size_t si = 0;
     for (const Ray &a : rays_) {
@@ -231,6 +239,12 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
       double ang;
       Solver::Nearest(P, Zq, a.o, a.d, k, ang);
       if (!(ang < GATE)) continue;
+      {
+        V3 P0 = P[(size_t)k];
+        V3 e = a.o + a.d * dot(P0 - a.o, a.d) - P0;
+        misses[k >= 0 && k < (int)s.keys.size() ? s.keys[(size_t)k] : std::string("?")].push_back(
+            {Ry(-s.x[0]) * e, a.o, a.d, P0, s.x[0], a.front});
+      }
       if (a.front) res_front.push_back(ang);
       else {
         res.push_back(ang);
@@ -452,6 +466,50 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
   };
   timefit("timefit_camera", [](const Res &r) { return std::to_string(r.cam); });
   timefit("timefit_station_camera", [](const Res &r) { return r.key + "@" + std::to_string(r.cam); });
+  // Per station: the offset of its place (reference frame, cm) that best explains its sightings, each camera group on
+  // its own (the median of each axis of the misses), and the side cameras' median miss before and after moving the
+  // station by the side cameras' offset. A station placed off moves the sightings of every camera that sees it alike.
+  w.Key("station_offset").BeginObject();
+  for (auto &kv : misses) {
+    std::vector<double> sx, sy, sz, fx, fy, fz;
+    for (const Miss &m : kv.second) {
+      (m.front ? fx : sx).push_back(m.e.x);
+      (m.front ? fy : sy).push_back(m.e.y);
+      (m.front ? fz : sz).push_back(m.e.z);
+    }
+    w.Key(kv.first.c_str()).BeginObject();
+    w.Key("n_side").Int((int64_t)sx.size());
+    w.Key("n_front").Int((int64_t)fx.size());
+    V3 off{Pct(sx, 0.5), Pct(sy, 0.5), Pct(sz, 0.5)};
+    auto vec = [&](const char *name, V3 v) {
+      w.Key(name).BeginArray();
+      for (double c : {v.x, v.y, v.z}) {
+        if (std::isfinite(c)) w.Num(std::round(c * 1e4) / 1e2);
+        else w.Null();
+      }
+      w.EndArray();
+    };
+    vec("side_cm", off);
+    vec("front_cm", V3{Pct(fx, 0.5), Pct(fy, 0.5), Pct(fz, 0.5)});
+    if (std::isfinite(off.x)) {
+      std::vector<double> before, after;
+      for (const Miss &m : kv.second) {
+        if (m.front) continue;
+        V3 P1 = m.P + Ry(m.yaw) * off;
+        auto angle = [&](V3 P) {
+          V3 u = P - m.o;
+          double c = dot(u, m.d) / norm(u);
+          return std::acos(std::max(-1.0, std::min(1.0, c))) * kDeg;
+        };
+        before.push_back(angle(m.P));
+        after.push_back(angle(P1));
+      }
+      NumOrNull(w, "side_med_deg", Pct(before, 0.5), 1e4);
+      NumOrNull(w, "side_med_moved_deg", Pct(after, 0.5), 1e4);
+    }
+    w.EndObject();
+  }
+  w.EndObject();
   w.Key("counts").BeginObject();
   for (auto &kv : counts_) w.Key(kv.first.c_str()).Int(kv.second);
   w.EndObject();
