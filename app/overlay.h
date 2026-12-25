@@ -15,6 +15,7 @@ constexpr const char *kName = "LHSync-QPro";  // LHSync QPro: the dashboard's na
 constexpr float kWidthMeters = 2.4f;
 constexpr int kThumbSize = 256;      // px
 constexpr double kInitRetryS = 5.0;  // s between connection attempts to SteamVR
+constexpr double kQuitHoldS = 30.0;  // LHSync QPro: s without attempts after SteamVR's quit, unless its driver stops
 constexpr double kInputFrameS = 1.0 / 30.0;  // s, shortest time between two drawings
 constexpr double kRefreshS = 0.25;   // s, longest time between two drawings while visible
 // LHSync QPro: the room (PageModel::room) read from SteamVR this often; base station labels this wide and this far
