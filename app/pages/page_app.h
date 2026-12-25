@@ -55,6 +55,13 @@ struct UiState {
   RoomView room;
   bool dragging = false, drag_moved = false;
   float drag_x = 0, drag_y = 0, drag_yaw = 0, drag_pitch = 0;
+  // LHSync QPro, as in 1.x: dragging a page that scrolls or a text card (Log, About). scroll_drag: 0 none, 1 its
+  // content (it follows the pointer from drag_y, past kDragMoved), 2 its scrollbar's thumb (taken bar_grab below its
+  // top; a press beside it centres it there). scroll0: the offset (page px) or first line when taken, scroll_max the
+  // largest; bar_top and bar_span: the track's top and its height less the thumb's.
+  int scroll_drag = 0;
+  bool scroll_text = false;
+  float scroll0 = 0, scroll_max = 0, bar_top = 0, bar_span = 0, bar_grab = 0;
   bool stats_all = false;      // Statistics: the whole session, else the last 10 minutes
   // LHSync QPro: the Log and About tabs' text cards: the first line on screen; the log follows its newest line, and
   // shows this session (from the last service.started) or the whole file. log_fixed: log_raw holds the lines (a
@@ -156,6 +163,9 @@ class PageApp {
   std::vector<Command> MouseUp(const PageModel &m, ui::Canvas &measure, float x, float y);
   std::vector<Command> Click(const PageModel &m, ui::Canvas &measure, float x, float y);
   void Wheel(const PageModel &m, ui::Canvas &measure, float notches);
+  // LHSync QPro: a press on a page that scrolls or a text card starts dragging it; its moves (UiState::scroll_drag).
+  void StartScrollDrag(const ui::Scene &scene, float x, float y);
+  void ScrollDragTo(float y);
   std::vector<Command> KeyDown(const PageModel &m, ui::Canvas &measure, Key key);
   void TypeText(const std::string &utf8);
   // Pastes text into the focused text box; line breaks end the pasted text.

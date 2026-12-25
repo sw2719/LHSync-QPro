@@ -176,6 +176,78 @@ void PageApp::Draw(Canvas &cv, const PageModel &m, double time_s) {
 // LHSync QPro: dragging the Room view: degrees per page unit, and how far the pointer goes before it's no click.
 constexpr float kDragDegPerUnit = 0.35f;
 constexpr float kDragMoved = 8;
+// LHSync QPro: a scrollbar takes a press this far left of its right edge (a strip a controller's pointer can hit), and
+// a text card's line height (text_page.cpp).
+constexpr float kBarStrip = 44;
+constexpr float kTextLine = 24;
+
+void PageApp::StartScrollDrag(const Scene &scene, float x, float y) {
+  ui.scroll_drag = 0;
+  bool text = ui.tab == kTabLog || ui.tab == kTabAbout;
+  float right, top, h, thumb, pos;  // the track's right edge, top and height; the thumb's height and top
+  if (text) {  // as TextCard draws its bar
+    Rect box = ui.tab == kTabLog ? LogCardBox(page_h) : AboutCardBox(page_h);
+    if (!box.Contains(x, y) || text_n_ <= text_rows_) return;
+    int last = text_n_ - text_rows_;
+    int &first = ui.tab == kTabLog ? ui.log_first : ui.about_first;
+    if (ui.tab == kTabLog && ui.log_follow) first = last;
+    first = std::max(0, std::min(last, first));
+    h = box.h - 28;
+    thumb = std::max(30.0f, h * text_rows_ / text_n_);
+    right = box.Right();
+    top = box.y + 14;
+    pos = top + (h - thumb) * first / std::max(1, last);
+    ui.scroll0 = (float)first;
+    ui.scroll_max = (float)last;
+  } else {  // as ScrollView::DrawBar draws it
+    const ScrollView &sv = scene.scroll;
+    float mx = sv.Max();
+    if (mx <= 0 || !sv.viewport.Contains(x, y)) return;
+    h = sv.viewport.h;
+    thumb = std::max(40.0f, h * h / (h + mx));
+    right = sv.viewport.Right();
+    top = sv.viewport.y;
+    pos = top + (h - thumb) * (sv.offset / mx);
+    ui.scroll0 = sv.offset;
+    ui.scroll_max = mx;
+  }
+  ui.scroll_text = text;
+  ui.bar_top = top;
+  ui.bar_span = h - thumb;
+  ui.drag_x = x;
+  ui.drag_y = y;
+  ui.drag_moved = false;
+  if (x >= right - kBarStrip) {
+    ui.scroll_drag = 2;
+    bool on = y >= pos && y < pos + thumb;
+    ui.bar_grab = on ? y - pos : thumb / 2;
+    ui.drag_moved = true;  // a press on the bar is no click
+    if (!on) ScrollDragTo(y);
+  } else {
+    ui.scroll_drag = 1;
+  }
+}
+
+void PageApp::ScrollDragTo(float y) {
+  float v;
+  if (ui.scroll_drag == 2) {
+    float f = ui.bar_span > 0 ? (y - ui.bar_grab - ui.bar_top) / ui.bar_span : 0;
+    v = std::max(0.0f, std::min(1.0f, f)) * ui.scroll_max;
+  } else {
+    float dy = y - ui.drag_y;
+    if (std::fabs(dy) > kDragMoved) ui.drag_moved = true;
+    if (!ui.drag_moved) return;
+    v = ui.scroll_text ? ui.scroll0 - std::round(dy / kTextLine) : ui.scroll0 - dy;  // the content follows the pointer
+  }
+  v = std::max(0.0f, std::min(ui.scroll_max, v));
+  if (ui.scroll_text) {
+    int &first = ui.tab == kTabLog ? ui.log_first : ui.about_first;
+    first = (int)std::lround(v);
+    if (ui.tab == kTabLog) ui.log_follow = first >= (int)ui.scroll_max;  // at the newest line it follows again
+  } else {
+    ui.scroll[ui.tab] = v;
+  }
+}
 
 void PageApp::MouseMove(float x, float y) {
   ui.hover_x = x;
@@ -188,12 +260,14 @@ void PageApp::MouseMove(float x, float y) {
       ui.room.pitch_deg = std::max(5.0f, std::min(89.0f, ui.drag_pitch + dy * kDragDegPerUnit));
     }
   }
+  if (ui.scroll_drag) ScrollDragTo(y);  // LHSync QPro
 }
 
 void PageApp::MouseLeave() {
   ui.hover_x = ui.hover_y = -1e9f;
   ui.pressed.clear();
   ui.dragging = ui.drag_moved = false;
+  ui.scroll_drag = 0;  // LHSync QPro
 }
 
 void PageApp::MouseDown(const PageModel &m, Canvas &measure, float x, float y) {
@@ -206,12 +280,15 @@ void PageApp::MouseDown(const PageModel &m, Canvas &measure, float x, float y) {
   ui.drag_y = y;
   ui.drag_yaw = ui.room.yaw_deg;
   ui.drag_pitch = ui.room.pitch_deg;
+  ui.scroll_drag = 0;
+  if (!ui.dragging && ui.dialog.empty() && !scene.HasOverlay()) StartScrollDrag(scene, x, y);  // LHSync QPro
 }
 
 std::vector<Command> PageApp::MouseUp(const PageModel &m, Canvas &measure, float x, float y) {
-  bool turned = ui.dragging && ui.drag_moved;
+  bool turned = (ui.dragging || ui.scroll_drag) && ui.drag_moved;
   ui.dragging = ui.drag_moved = false;
-  if (turned) {  // LHSync QPro: the view was turned, nothing clicked
+  ui.scroll_drag = 0;
+  if (turned) {  // LHSync QPro: the view was turned or the page scrolled (dragged), nothing clicked
     ui.pressed.clear();
     return {};
   }

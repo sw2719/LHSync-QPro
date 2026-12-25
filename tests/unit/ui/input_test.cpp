@@ -485,3 +485,99 @@ TEST_CASE("log: follow, scroll, span") {
   CHECK(rc.FindText("20:34:12") != nullptr);
   CHECK(rc.FindText("19:05:40") == nullptr);
 }
+
+// LHSync QPro, as in 1.x: dragging a page that scrolls, its scrollbar, and the text cards.
+TEST_CASE("drag to scroll: a page follows the pointer; past 8 units it's no click") {
+  PageModel m = Fixture("status_aligned.json");
+  PageApp app;
+  app.page_h = 500;  // the Status page scrolls (up to 736 + 24 - 500)
+  RecordingCanvas rc = Rec();
+  const float max = 736 + 24 - 500;
+  app.MouseDown(m, rc, 600, 400);
+  app.MouseMove(600, 395);  // 5: not yet
+  CHECK(app.ui.scroll[0] == 0);
+  app.MouseMove(600, 340);  // 60 up: the content follows
+  CHECK(app.ui.scroll[0] == 60);
+  app.MouseMove(600, -1000);  // clamped
+  CHECK(app.ui.scroll[0] == max);
+  CHECK(app.MouseUp(m, rc, 600, -1000).empty());
+  // a press on Save report that moves past 8 units scrolls instead of clicking
+  app.MouseDown(m, rc, 1133, 700 - max);
+  app.MouseMove(1133, 700 - max + 20);
+  CHECK(app.MouseUp(m, rc, 1133, 700 - max + 20).empty());
+  CHECK(app.ui.scroll[0] == max - 20);
+  // one that stays within 8 units is still a click
+  app.ui.scroll[0] = max;
+  app.MouseDown(m, rc, 1133, 700 - max);
+  app.MouseMove(1135, 700 - max + 4);
+  auto c = app.MouseUp(m, rc, 1135, 700 - max + 4);
+  REQUIRE(c.size() == 1);
+  CHECK(c[0].kind == Command::SaveReport);
+  CHECK(app.ui.scroll[0] == max);
+}
+
+TEST_CASE("drag to scroll: the scrollbar's thumb is taken, or jumps to a press beside it") {
+  PageModel m = Fixture("status_aligned.json");
+  PageApp app;
+  app.page_h = 500;
+  RecordingCanvas rc = Rec();
+  const float max = 736 + 24 - 500, top = 140, h = 360;
+  const float thumb = std::max(40.0f, h * h / (h + max));
+  // a press near the track's bottom, beside the thumb: the thumb centres there
+  app.MouseDown(m, rc, 1270, top + h - thumb / 2);
+  CHECK(app.ui.scroll[0] == doctest::Approx(max));
+  CHECK(app.MouseUp(m, rc, 1270, top + h - thumb / 2).empty());
+  // taken at its middle and moved to the top: back at 0
+  app.MouseDown(m, rc, 1250, top + h - thumb / 2);
+  app.MouseMove(1250, top + thumb / 2 - 50);
+  CHECK(app.ui.scroll[0] == 0);
+  app.MouseUp(m, rc, 1250, top);
+  // a page that doesn't scroll has no bar to take
+  app.page_h = 800;
+  app.ui.scroll[0] = 0;
+  app.MouseDown(m, rc, 1270, 600);
+  CHECK(app.ui.scroll_drag == 0);
+}
+
+TEST_CASE("drag to scroll: a text card moves a line per line height; the log follows again at its end") {
+  PageModel m;
+  PageApp app;
+  for (auto &s : lhsync::pages::PreviewSamples("2.0.0"))
+    if (s.name == "log_all") {
+      m = s.model;
+      app.ui = s.ui;
+    }
+  REQUIRE(app.ui.tab == lhsync::pages::kTabLog);
+  RecordingCanvas rc = Rec();
+  app.Build(m, rc);
+  REQUIRE(app.ui.log_follow);
+  lhsync::ui::Rect box = lhsync::pages::LogCardBox(app.page_h);
+  float cx = box.x + 200, cy = box.y + box.h / 2;
+  app.MouseDown(m, rc, cx, cy);
+  int last = app.ui.log_first;
+  app.MouseMove(cx, cy + 72);  // down 3 lines: older lines come in
+  CHECK(app.ui.log_first == last - 3);
+  CHECK_FALSE(app.ui.log_follow);
+  app.MouseMove(cx, cy - 200);  // back past the newest line
+  CHECK(app.ui.log_first == last);
+  CHECK(app.ui.log_follow);
+  CHECK(app.MouseUp(m, rc, cx, cy - 200).empty());
+}
+
+TEST_CASE("drag to scroll: the Room view still turns") {
+  PageModel m;
+  PageApp app;
+  for (auto &s : lhsync::pages::PreviewSamples("2.0.0"))
+    if (s.name == "room_aligned") {
+      m = s.model;
+      app.ui = s.ui;
+    }
+  REQUIRE(app.ui.tab == lhsync::pages::kTabRoom);
+  RecordingCanvas rc = Rec();
+  float yaw = app.ui.room.yaw_deg;
+  app.MouseDown(m, rc, 400, 400);
+  app.MouseMove(460, 400);
+  CHECK(app.ui.scroll_drag == 0);
+  CHECK(app.ui.room.yaw_deg != yaw);
+  app.MouseUp(m, rc, 460, 400);
+}
