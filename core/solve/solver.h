@@ -74,9 +74,10 @@ class Solver {
   void Replace(double from, const std::vector<double> &T, const std::vector<V3> &O, const std::vector<V3> &D,
                const std::vector<double> &G, const std::vector<int> &C, const std::vector<char> &B,
                const std::vector<float> &A);  // replaces the rays at or after from
-  // LHSync QPro: a front camera's dot, kept apart from Add's rays. Only Step's running fit and its support take them, and
-  // only within INLIER of a station where the current fit puts it: they can hold or nudge a fit, never start, replace
-  // or flip one (acquisition, the mirror, jump, rotor and layout checks, the level and the timing never see them). The
+  // LHSync QPro: a front camera's dot, kept apart from Add's rays. Only Step's support and last sightings take them, and
+  // only within INLIER of a station where the fit puts it: they keep a station seen and held, never move, start,
+  // replace or flip a fit (the fit itself, acquisition, the mirror, jump, rotor and layout checks, the level and the
+  // timing never see them). The
   // Quest Pro's front cameras catch a station's faint dot in about half their short frames while it's within ~45 deg of
   // their axis, mostly where no side camera has it in view (straight ahead, lying back).
   void AddFront(double t, V3 o, V3 d, int cam);

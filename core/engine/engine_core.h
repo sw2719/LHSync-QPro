@@ -101,7 +101,7 @@ class EngineCore {
   }
   void SetPaused(bool p) { paused_ = p; }
   void SetLockAlignment(bool on) { lock_on_ = on; }  // the alignment lock (kLockAfter), applied at the next step
-  // LHSync QPro: the front cameras' dots (G lines) are used to hold the running fit (Solver::AddFront)
+  // LHSync QPro: the front cameras' dots (G lines) keep stations seen and held (Solver::AddFront)
   void SetFrontCameras(bool on) { front_on_ = on; }
   // Drops the sightings, the alignment, the applied transform, the kept height and the headset's saved alignment.
   void Realign();

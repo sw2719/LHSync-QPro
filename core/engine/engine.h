@@ -73,7 +73,7 @@ class Engine {
   void SetPaused(bool paused);
   // The alignment lock (LHSync QPro; Solver, kLockAfter). On by default.
   void SetLockAlignment(bool on);
-  // LHSync QPro: the front cameras' dots hold the running fit. Off by default.
+  // LHSync QPro: the front cameras' dots keep stations seen and held (Solver::AddFront). Off by default.
   void SetFrontCameras(bool on);
   // Drops the sightings, the alignment, the applied transform, the kept height and the headset's saved alignment.
   void Realign();

@@ -347,8 +347,17 @@ StepStat Solver::Step(double /*now*/) {
         st.jump = true;
         r = GetRays(since_);
       }
-      // LHSync QPro: the front cameras' dots (AddFront) join the running fit and its support here, only those within
-      // INLIER of a station where the fit puts it; the jump check above and the drift meter don't see them
+      FitR f = Fit(x_, S, Z, r, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
+      if (f.ok) {
+        x_ = f.x;
+        if (f.cond || !has_anchor_) { anchor_ = f.x; has_anchor_ = true; }
+      }
+      st.cond = f.cond;
+      Predict(x_, S, Z, P, Zq);
+      // LHSync QPro: the front cameras' dots (AddFront) count toward the support and the last sightings, those within
+      // INLIER of a station where the fit puts it. They don't take part in the fit: with them a 4 h session's median
+      // miss was 0.223 deg against 0.201 without, its hindsight error 2.4 against 1.8 mm. The jump check above and the
+      // drift meter don't see them either.
       Rays rf = r;
       {
         Rays fr = GetFront(std::max(since_, now - WIN));
@@ -358,25 +367,12 @@ StepStat Solver::Step(double /*now*/) {
           if (!(a < INLIER)) continue;
           rf.T.push_back(fr.T[n]); rf.O.push_back(fr.O[n]); rf.D.push_back(fr.D[n]); rf.G.push_back(fr.G[n]);
           rf.C.push_back(fr.C[n]); rf.B.push_back(fr.B[n]); rf.A.push_back(fr.A[n]);
+          double &l = st.last[keys[kk]];
+          l = std::max(l, fr.T[n]);
         }
       }
-      FitR f = Fit(x_, S, Z, rf, now, GATE, has_anchor_ ? &anchor_ : nullptr, nullptr, DimGate());
-      if (f.ok) {
-        x_ = f.x;
-        if (f.cond || !has_anchor_) { anchor_ = f.x; has_anchor_ = true; }
-      }
-      st.cond = f.cond;
       std::vector<int> cnt;
       Support(x_, S, Z, rf, INLIER, cnt);
-      for (size_t n = r.size(); n < rf.size(); n++) {  // the front dots' last sightings, after the side cameras'
-        int kk; double a;
-        Nearest(P, Zq, rf.O[n], rf.D[n], kk, a);
-        if (a < INLIER) {
-          double &l = st.last[keys[kk]];
-          l = std::max(l, rf.T[n]);
-        }
-      }
-      Predict(x_, S, Z, P, Zq);
       std::vector<double> in;
       std::vector<std::vector<double>> near(S.size());
       for (size_t n = 0; n < r.size(); n++) {
