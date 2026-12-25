@@ -505,10 +505,10 @@ void SetRelay(PageModel &m, bool on, const char *part) {
 
 TEST_CASE("settings: the controller relay row shows with a part that takes controllers, and while the setting is on") {
   const std::string title = "Use lighthouse controllers in the headset's dashboard";
-  const std::string no_key = "The headset part has no relay key. Use Install over SSH on the Modules tab.";
+  const std::string no_key = "The headset module has no relay key. Use Install over SSH on the Modules tab.";
   const std::string refused =
-      "The headset part holds another PC's relay key. Use Install over SSH on the Modules tab.";
-  const std::string none = "The connected headset part takes no controllers.";
+      "The headset module holds another PC's relay key. Use Install over SSH on the Modules tab.";
+  const std::string none = "The connected headset module takes no controllers.";
   PageModel m = Fixture("status_aligned.json");
   PageApp app;
   app.ui.tab = lhsync::pages::kTabSettings;
