@@ -1,7 +1,7 @@
 English | [한국어](/README_ko.md)
 
 # LHSync QPro
-LHSync QPro is a fork of [LHSync](https://github.com/LHSync/LHSync).
+LHSync QPro is a experimental fork of [LHSync](https://github.com/LHSync/LHSync).
 
 This fork mainly aims to improve on driver-side things and the magisk module for Quest Pro, while maintaining compatibility with other headsets.
 
