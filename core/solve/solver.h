@@ -140,7 +140,11 @@ class Solver {
     std::lock_guard<std::mutex> g(m_);
     s_off_[key] = off;
   }
-  void SetRefine(bool on) { refine_on_ = on; }
+  // Station refinement on or off; off forgets the offsets at once (they come back learned anew).
+  void SetRefine(bool on) {
+    if (refine_on_ && !on) ResetRefine();
+    refine_on_ = on;
+  }
   void SetFrontFit(bool on) { front_fit_ = on; }  // an experiment: the front dots in the running fit too
   // Forgets the learned offsets (the stations moved).
   void ResetRefine() {

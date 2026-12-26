@@ -152,9 +152,9 @@ TEST_CASE("settings: toggles, headset choice, Reset room dialog") {
   CHECK(app.ui.dialog.empty());
 }
 
-// The address box's y at the content's end: LHSync QPro's four rows (three toggles and the language) come after the
+// The address box's y at the content's end: LHSync QPro's five rows (four toggles and the language) come after the
 // Room row, each a row and a gap.
-const float kHostsY = 666 - 4 * (lhsync::ui::theme::kRowHeight + lhsync::ui::theme::kRowGap);
+const float kHostsY = 666 - 5 * (lhsync::ui::theme::kRowHeight + lhsync::ui::theme::kRowGap);
 
 TEST_CASE("settings: the address box of the Headset expander sets hosts") {
   PageModel m;

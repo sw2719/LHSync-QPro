@@ -29,6 +29,7 @@ const ToggleSpec kToggles[] = {
 // LHSync QPro: its own settings, after upstream's rows
 const ToggleSpec kQproToggles[] = {
     {"lock_alignment", "setting.lock_alignment", true, false, "setting.lock_alignment.description"},
+    {"refine_stations", "setting.refine_stations", true, false, "setting.refine_stations.description"},
     {"front_cameras", "setting.front_cameras", false, false, "setting.front_cameras.description"},
     {"station_labels", "setting.station_labels", false, false, "setting.station_labels.description"},
 };

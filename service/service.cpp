@@ -267,6 +267,7 @@ struct Service::Impl : HostPoseSink, EventSink {
     engine = std::make_unique<Engine>(engine_cfg, *this);
     engine->SetRecorder(&recorder);
     engine->SetLockAlignment(settings.lock_alignment);
+    engine->SetRefine(settings.refine_stations);  // LHSync QPro
     gravity = std::make_unique<GravityFilter>(data_dir, this);
     gravity->SetRecord([this](double t, const std::string &line) { recorder.Write(t, line); });
     gravity->SetTimeText([] { return LocalTimeText(); });
@@ -789,6 +790,7 @@ struct Service::Impl : HostPoseSink, EventSink {
     }
     settings_level_ = settings.level_with_imu;
     engine->SetLockAlignment(settings.lock_alignment);
+    engine->SetRefine(settings.refine_stations);  // LHSync QPro
     if (key == "record_sessions" && settings.record_sessions && sessions_seen > 0 && !recorder.recording())
       StartRecording(nullptr);
     return true;
