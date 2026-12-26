@@ -98,7 +98,8 @@ class EngineCore {
   void ForcePoseDelay(double e) { pose_delay_ = forced_delay_ = e; }
   // A station's place moved by off (reference frame, m) in the solver (measuring tools; LHSync QPro).
   void SetStationOffset(const std::string &key, V3 off) { solver_.SetStationOffset(key, off); }
-  void SetRefine(bool on) { solver_.SetRefine(on); }  // LHSync QPro: station refinement (kRefineEvery), on by default
+  // LHSync QPro: station refinement (kRefineEvery), on by default; applied at the next step (any thread)
+  void SetRefine(bool on) { refine_on_ = on; }
   // LHSync QPro, experiments: the front dots in the running fit; their frames' time moved by dt (s, later positive)
   void SetFrontFit(bool on, double dt) {
     solver_.SetFrontFit(on);
@@ -234,6 +235,7 @@ class EngineCore {
   bool seeded_ = false, have_applied_ = false, paused_ = false, locked_ = false;
   std::atomic<bool> lock_on_{true};
   std::atomic<bool> front_on_{false};
+  std::atomic<bool> refine_on_{true};  // LHSync QPro: SetRefine's
   // LHSync QPro: the fit has pinned every DOF since it was last taken anew; while it doesn't now, the applied alignment
   // holds (one station seen from a still head lets the fit slide along what it can't see, and the devices with it)
   bool pinned_ = false, hold_ = false;
