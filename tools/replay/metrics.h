@@ -77,6 +77,7 @@ class ReplayMetrics {
     double w;
     X4 x;     // the applied alignment (reference frame to headset space)
     bool has_x;
+    int resets;  // the solver's resets() then: one alignment from its acquisition on
   };
   std::vector<Body> body_wait_;
   std::vector<Trk> trk_;

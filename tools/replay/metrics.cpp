@@ -38,6 +38,11 @@ constexpr size_t kTrkMin = 100;
 constexpr double kTrkVelSpan = 0.3;
 constexpr int kTrkFacing = 45;
 constexpr double kTrkMinute = 60.0;
+// The fit takes the positions of the alignment (solver reset) with the most of them, then kTrkRounds times drops those
+// missing by more than kTrkTrim times the median miss (at least kTrkTrimMin m) and fits again.
+constexpr int kTrkRounds = 4;
+constexpr double kTrkTrim = 3.0;
+constexpr double kTrkTrimMin = 0.005;
 
 V3 ApplyX(const X4 &x, V3 p) { return Ry(x[0]) * p + V3{x[1], x[2], x[3]}; }
 V3 InvX(const X4 &x, V3 q) { return Ry(-x[0]) * (q - V3{x[1], x[2], x[3]}); }
@@ -171,7 +176,8 @@ void ReplayMetrics::OnTick(double t, bool step, const Transform &xf) {
       V3 p;
       double w;
       if (!have || !xf.active || !ph.At(b.t, R, p) || !ph.Speed(b.t, w)) continue;
-      trk_.push_back({b.t, b.dev, ToM3(xf.q) * b.raw + xf.t, p, R, w, tk.x, tk.applied});
+      trk_.push_back({b.t, b.dev, ToM3(xf.q) * b.raw + xf.t, p, R, w, tk.x, tk.applied,
+                      EngineProbe::solver(*core_).resets()});
     }
     body_wait_.resize(keep);
   }
@@ -199,7 +205,8 @@ V3 ReplayMetrics::Target(const Tick *tk) const {
   return V3{0, 1.6, -kAhead};
 }
 
-// LHSync QPro: a tracker worn on the headset, against the applied transform. The transform puts each lighthouse device
+// LHSync QPro: a tracker worn on the headset, against the applied transform (one alignment: the one with the most
+// positions; trimmed, kTrkRounds). The transform puts each lighthouse device
 // in headset space; a device fixed to the headset then stays at one place c in the head's frame: q = p + R c. What the
 // alignment gets wrong moves it as the head turns. One linear least squares fit over the slow positions: q + w x (q - m)
 // + t + tau v = p + R c, w a small turn and t a shift of the transform about m (the positions' mean), tau the device's
@@ -247,8 +254,16 @@ void ReplayMetrics::WriteHeadTracker(JsonWriter &w) const {
     return;
   }
   w.Key("device").Int(best);
-  // The slow positions with a speed.
-  const std::vector<size_t> &ix = all.at(best);
+  // The slow positions with a speed, of the alignment with the most of them.
+  std::map<int, int> per_reset;
+  for (size_t i : all.at(best))
+    if (trk_[i].w < kTrkTurn && trk_[i].has_x) per_reset[trk_[i].resets]++;
+  int reset = -1, most = 0;
+  for (auto &kv : per_reset)
+    if (kv.second > most) { most = kv.second; reset = kv.first; }
+  std::vector<size_t> ix;
+  for (size_t i : all.at(best))
+    if (trk_[i].resets == reset && trk_[i].has_x) ix.push_back(i);
   std::vector<size_t> use;
   std::vector<V3> vel;
   for (size_t k = 0; k < ix.size(); k++) {
@@ -269,9 +284,11 @@ void ReplayMetrics::WriteHeadTracker(JsonWriter &w) const {
   m = m * (1.0 / (double)use.size());
   // Unknowns w (3), t (3), c (3), tau (1); rows q + w x a + t + tau v - R c = p, a = q - m: -[a]x w + t - R c + tau v =
   // p - q. full: all ten; else c and tau only (the transform as it is).
+  std::vector<char> keep(use.size(), 1);
   auto solve = [&](bool full, double out[10]) {
     double N[10][11] = {};
     for (size_t n = 0; n < use.size(); n++) {
+      if (!keep[n]) continue;
       const Trk &s = trk_[use[n]];
       V3 a = s.q - m, v = vel[n], rhs = s.p - s.q;
       double ax[3][3] = {{0, -a.z, a.y}, {a.z, 0, -a.x}, {-a.y, a.x, 0}};
@@ -304,19 +321,48 @@ void ReplayMetrics::WriteHeadTracker(JsonWriter &w) const {
     }
     for (int i = 0; i < 10; i++) out[i] = N[i][i] != 0 ? N[i][10] / N[i][i] : 0;
   };
+  auto miss = [&](const double g[10], size_t n) {
+    V3 wv{g[0], g[1], g[2]}, tv{g[3], g[4], g[5]}, c{g[6], g[7], g[8]};
+    const Trk &s = trk_[use[n]];
+    return norm(s.q + cross(wv, s.q - m) + tv + vel[n] * g[9] - s.p - s.R * c);
+  };
   auto rms = [&](const double g[10]) {
     double s2 = 0;
-    V3 wv{g[0], g[1], g[2]}, tv{g[3], g[4], g[5]}, c{g[6], g[7], g[8]};
-    for (size_t n = 0; n < use.size(); n++) {
-      const Trk &s = trk_[use[n]];
-      V3 e = s.q + cross(wv, s.q - m) + tv + vel[n] * g[9] - s.p - s.R * c;
-      s2 += dot(e, e);
-    }
-    return std::sqrt(s2 / (double)use.size());
+    int k = 0;
+    for (size_t n = 0; n < use.size(); n++)
+      if (keep[n]) { double e = miss(g, n); s2 += e * e; k++; }
+    return k ? std::sqrt(s2 / k) : NAN;
   };
+  // Trimmed: the misses of the full fit decide which positions count; the fit as it is takes the same ones.
   double g0[10], g[10];
-  solve(false, g0);
+  for (int round = 0; round < kTrkRounds; round++) {
+    solve(true, g);
+    std::vector<double> e;
+    for (size_t n = 0; n < use.size(); n++)
+      if (keep[n]) e.push_back(miss(g, n));
+    double lim = std::max(kTrkTrim * Pct(e, 0.5), kTrkTrimMin);
+    for (size_t n = 0; n < use.size(); n++) keep[n] = miss(g, n) < lim;
+  }
   solve(true, g);
+  solve(false, g0);
+  {
+    std::vector<double> pitch, roll;
+    int k = 0;
+    for (size_t n = 0; n < use.size(); n++) {
+      if (!keep[n]) continue;
+      const Trk &s = trk_[use[n]];
+      V3 fw = s.R * V3{0, 0, -1};
+      pitch.push_back(std::asin(std::max(-1.0, std::min(1.0, fw.y))) * kDeg);
+      roll.push_back(std::asin(std::max(-1.0, std::min(1.0, s.R.m[1][0]))) * kDeg);
+      k++;
+    }
+    w.Key("kept").Int(k);
+    // A vertical shift tells from the mount only as the head pitches or rolls.
+    NumOrNull(w, "pitch_p5_deg", Pct(pitch, 0.05), 10);
+    NumOrNull(w, "pitch_p95_deg", Pct(pitch, 0.95), 10);
+    NumOrNull(w, "roll_p5_deg", Pct(roll, 0.05), 10);
+    NumOrNull(w, "roll_p95_deg", Pct(roll, 0.95), 10);
+  }
   w.Key("fit").BeginObject();
   NumOrNull(w, "rms_as_is_mm", rms(g0) * 1000, 10);
   NumOrNull(w, "rms_fitted_mm", rms(g) * 1000, 10);
@@ -341,7 +387,7 @@ void ReplayMetrics::WriteHeadTracker(JsonWriter &w) const {
   for (size_t n = 0; n < use.size(); n++) {
     const Trk &s = trk_[use[n]];
     V3 e = s.q + vel[n] * g[9] - s.p - s.R * c, h = T(s.R) * e;
-    if (!s.has_x) continue;
+    if (!s.has_x || !keep[n]) continue;
     V3 fw = Ry(-s.x[0]) * (s.R * V3{0, 0, -1});
     double ang = std::atan2(fw.x, -fw.z) * kDeg;
     if (ang < 0) ang += 360;

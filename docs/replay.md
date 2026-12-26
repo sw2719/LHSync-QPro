@@ -98,7 +98,9 @@ station minus where the spot was), signed per image axis. A constant `dx`/`dy` i
 Ground truth for the alignment: a lighthouse tracker fixed to the headset. Recordings already hold every lighthouse
 device's position (`B` lines, 10 a second). The replay puts each one in headset space with the transform the driver
 applies; a device that stays within 3 cm (median) of one place in the head's frame, under 40 cm from the head, is the
-head's. Only positions while the head turns slower than 30 deg/s count.
+head's. Only positions while the head turns slower than 30 deg/s count, of one alignment (the one with the most of
+them: a realignment, say after the lighthouse room changed, starts another), trimmed of misses over 3 times the median.
+`pitch_p5_deg` ... `roll_p95_deg`: a vertical shift tells from the mount only if the head pitched or rolled.
 
 - `devices`: every device's distance from the head and spread in the head's frame (controllers: tens of cm).
 - `fit`: one least squares fit of the correction the transform needs to keep the tracker still on the head: a turn
@@ -113,6 +115,8 @@ head's. Only positions while the head turns slower than 30 deg/s count.
 The tracker's own tracking (occlusion, its calibration) counts as truth here: what the fit finds is the alignment
 against the lighthouse system, which is what the controllers follow. Checked by adding a synthetic head tracker to a
 recording: exact, the fit finds nothing (0.6 mm rms); moved by 1 deg and 1 cm, it finds -1.006 deg and the mount.
+First real one (2026-12-26 18:06, 4.5 min after openhouse's room change): 4.8 mm rms as is, a correction of 0.3 deg
+and 4-5 mm would take it to 3.5 mm.
 
 ## tools/bench.py
 
