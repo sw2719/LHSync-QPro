@@ -250,7 +250,7 @@ TEST_CASE("no adb") {
   Rounds(r, 3);
   SetupModel s = r.Snapshot();
   CHECK_FALSE(s.adb_found);
-  CHECK(Shows(s, "adb was not found. Install android-tools, then restart LHSync."));
+  CHECK(Shows(s, "adb was not found. Install android-tools, then restart LHSync QPro."));
   CHECK(env.Log().empty());
   r.Stop();
   CHECK(env.Log().empty());
