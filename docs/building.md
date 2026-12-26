@@ -17,6 +17,11 @@ Headset parts (Android NDK for Quest, Zig for the Steam Frame; an aarch64 Linux 
 python tools/build_headsets.py
 ```
 
+The Quest module is built twice from `headsets/quest/device`: for the Quest Pro (LHSync-QPro, with the front cameras)
+and for the Quest 3, 3S and 2 (`headsets/quest_stock`, `-DLHSYNC_QUEST_STOCK=ON`: LHSync, no front cameras), so the
+driver and both modules always come from one commit. `package.py fetch-parts` downloads only parts a manifest names
+under `fetch` (none at present).
+
 Installer (Inno Setup 6 or 7; the Steam Frame part needs Zig, or take it from a release):
 
 ```

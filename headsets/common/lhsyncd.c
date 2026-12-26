@@ -632,7 +632,13 @@ static void read_client(int i, double now) {
       relay_line(c, c->in + s, j - s);
     } else {
       int on;
-      if (sscanf(c->in + s, "O front %d", &on) == 1) c->front = on != 0;
+      if (sscanf(c->in + s, "O front %d", &on) == 1) {
+#ifndef LHSYNC_NO_FRONT
+        c->front = on != 0;
+#else
+        (void)on;  /* LHSync QPro: a part without the front cameras (the Quest 3, 3S and 2's) */
+#endif
+      }
     }
     s = j + 1;
   }

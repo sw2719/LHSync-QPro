@@ -82,17 +82,18 @@ def run(cmd, env):
 
 def build(mid, manifest, out_root, gen, make, env):
     spec = manifest["build"]
-    src = os.path.join(ROOT, "headsets", mid, "device")
+    # LHSync QPro: build.source, another module's device folder; build.cmake_args, its options for this module
+    src = os.path.join(ROOT, "headsets", spec.get("source", mid), "device")
     toolchain = os.path.join(ROOT, "cmake", "toolchains", spec["toolchain"] + ".cmake")
     bdir = os.path.join(out_root, mid)
     if not os.path.isfile(os.path.join(src, "CMakeLists.txt")):
-        print(f"build_headsets: {mid}: headsets/{mid}/device/CMakeLists.txt is missing")
+        print(f"build_headsets: {mid}: headsets/{spec.get('source', mid)}/device/CMakeLists.txt is missing")
         return False
     if not os.path.isfile(toolchain):
         print(f"build_headsets: {mid}: cmake/toolchains/{spec['toolchain']}.cmake is missing")
         return False
     cfg = ["cmake", "-S", src, "-B", bdir, "-G", gen, f"-DCMAKE_TOOLCHAIN_FILE={toolchain}",
-           "-DCMAKE_BUILD_TYPE=Release", f"-DPython3_EXECUTABLE={sys.executable}"]
+           "-DCMAKE_BUILD_TYPE=Release", f"-DPython3_EXECUTABLE={sys.executable}"] + list(spec.get("cmake_args", []))
     if make:
         cfg.append(f"-DCMAKE_MAKE_PROGRAM={make}")
     if run(cfg, env) != 0:

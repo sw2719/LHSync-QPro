@@ -248,8 +248,8 @@ TEST_CASE("status: the relay object") {
   CHECK_FALSE(m.status.relay_capture);
 }
 
-// LHSync QPro: the Quest Pro gets this build's headset part; the other Quests get upstream LHSync's, at its own version,
-// both as the root module lhsync.
+// LHSync QPro: the Quest Pro gets this build's headset part with the front cameras; the other Quests this build's stock
+// part (built without them), both at this build's version and as the root module lhsync.
 TEST_CASE("modules: the Quest Pro's part and the other Quests' part") {
   size_t n = 0;
   const lhsync::HeadsetManifest *list = lhsync::HeadsetManifests(&n);
@@ -265,7 +265,7 @@ TEST_CASE("modules: the Quest Pro's part and the other Quests' part") {
     REQUIRE_MESSAGE(other, dev);
     CHECK(other->id == "quest_stock");
     CHECK(other->file == "LHSync-quest-stock.zip");
-    CHECK(other->version == "2.0.0");  // upstream's release
+    CHECK(other->version == "2.0.7");  // this build's, as the Quest Pro's
     CHECK(other->author == "CreoleVR");
   }
   for (const lhsync::Module &m : all)
