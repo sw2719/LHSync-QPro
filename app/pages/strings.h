@@ -83,7 +83,7 @@ inline constexpr StringEntry kStrings[] = {
   {"warning.level_none.button", ""},
   {"warning.relay_restart.text", "A controller was on before LHSync read the controllers. Restart SteamVR, or switch the controller off and on."},
   {"warning.relay_restart.button", ""},
-  {"warning.update_available.text", "LHSync {v} is available."},
+  {"warning.update_available.text", "LHSync QPro {v} is available."},
   {"warning.update_available.button", "Open download page"},
 
   // Status tab.
@@ -379,7 +379,7 @@ inline constexpr StringEntry kStringsKo[] = {
   {"warning.level_none.button", ""},
   {"warning.relay_restart.text", "LHSync가 컨트롤러를 읽기 전에 컨트롤러가 켜져 있었습니다. SteamVR을 다시 시작하거나 컨트롤러를 껐다 켜세요."},
   {"warning.relay_restart.button", ""},
-  {"warning.update_available.text", "LHSync {v}을 사용할 수 있습니다."},
+  {"warning.update_available.text", "LHSync QPro {v}을 사용할 수 있습니다."},
   {"warning.update_available.button", "다운로드 페이지 열기"},
   {"button.realign", "다시 정렬"},
   {"button.pause", "일시정지"},
