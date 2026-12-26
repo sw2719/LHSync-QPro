@@ -125,20 +125,25 @@ constexpr int kNetView = 150;
 // Station refinement (LHSync QPro). SteamVR's places of the stations can be a few mm off where every camera sees them:
 // 2026-12-24 (4 h, three stations) the side and the front cameras alike saw one 0.5 cm below its place; moving the
 // three by what their sightings showed took the median miss from 0.201 to 0.169 deg and the hindsight error from 1.9
-// to 1.4 mm, and the offsets of one session did most of that for the other. Every kRefineEvery s, with three stations
-// or more, a conditioned fit every station holds (kHeldN): each station's offset from the bright sightings within
-// INLIER of it (each ray's distance from the station, sigma kRefineSigma deg at its distance, Cauchy-weighted at
-// kRefineCauchy deg, a prior of kRefinePrior m), stations with kRefineMin such sightings or more; the part an alignment
-// would make (a shift of all, a turn of all about the vertical) is taken out; a kRefineGain share of the rest is added,
-// each offset at most kRefineMax m. Only across each station's mean line of sight: along it a seated head's sightings
+// to 1.4 mm, and the offsets of one session did most of that for the other. And openhouse solves the room anew each
+// session from that session's controller moves: 2026-12-26 it placed one 2-4 cm off (its sightings 0.7-1.2 deg off;
+// moved, 0.2). Every kRefineEvery s, with three stations or more, a conditioned fit every station holds (kHeldN): each
+// station's offset from the bright sightings within INLIER of it (each ray's distance from the station, sigma
+// kRefineSigma deg at its distance, Cauchy-weighted at kRefineCauchy deg, a prior of kRefinePrior m), every station
+// with kRefineMin such sightings or more; the part an alignment would make (a shift of all, a turn of all about the
+// vertical) is taken out; a kRefineGain share of the rest is added, each offset at most kRefineMax m. With the IMU
+// level (Solver::SetImuLevel) all but one station held and sightings within kRefineGate: a station placed 2-4 cm off
+// holds few within INLIER. (With the camera level, wider took the tilt the camera level fixes: a 1.5 deg tilted room
+// ended 0.5 deg tilted, against 0.2.) Only across each station's mean line of sight: along it a seated head's sightings
 // barely tell (a first try let the offsets grow to the cap, 3 cm, along those lines). Reset when the stations move.
 constexpr double kRefineEvery = 30.0;  // s
 constexpr int kRefineMin = 200;
+constexpr double kRefineGate = 1.5;    // deg
 constexpr double kRefineSigma = 0.2;   // deg
 constexpr double kRefineCauchy = 0.3;  // deg
 constexpr double kRefinePrior = 0.01;  // m
 constexpr double kRefineGain = 0.3;
-constexpr double kRefineMax = 0.02;    // m
+constexpr double kRefineMax = 0.05;    // m
 constexpr double kRefineSay = 0.002;   // m: a change this large since the last station.refined is reported
 constexpr double kRefineKeep = 0.10;   // m: a new alignment moving a station further forgets the offsets
 

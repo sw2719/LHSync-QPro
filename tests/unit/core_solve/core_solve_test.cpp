@@ -319,14 +319,21 @@ TEST_CASE("mirror: no tie between candidates under ACQ / 2 support") {
 }
 
 // LHSync QPro: station refinement (Solver::Refine through Step). The rays come from the stations' true places; the
-// solver is given places off by err (reference frame, m) and learns offsets toward the truth.
+// solver is given places off by err (reference frame, m) and learns offsets toward the truth. imu: the frame's level is
+// an IMU's (SetImuLevel: sightings within kRefineGate, all but one station held), else the camera level's.
 namespace {
 
-std::map<std::string, V3> Refined(const Room &room, const std::vector<V3> &err, double secs, bool on = true,
-                                  size_t stations = 3) {
+struct RefineRun {
+  std::map<std::string, V3> off;
+  std::map<std::string, double> med;  // the last step's median miss of each station (deg)
+};
+
+RefineRun RunRefine(const Room &room, const std::vector<V3> &err, double secs, bool on = true, size_t stations = 3,
+                    bool imu = false) {
   Events ev;
   Solver s(ev.Fn(), 1, {});
   s.SetRefine(on);
+  s.SetImuLevel(imu);
   Room told = room;
   told.keys.resize(stations);
   told.S.resize(stations);
@@ -336,11 +343,17 @@ std::map<std::string, V3> Refined(const Room &room, const std::vector<V3> &err, 
   seen.keys.resize(stations);
   seen.S.resize(stations);
   REQUIRE(Acquires(s, seen, 0));
+  StepStat st;
   for (double t = 40; t < secs; t += 1) {
     seen.Rays(s, t, t + 1);
-    s.Step(t + 1);
+    st = s.Step(t + 1);
   }
-  return s.StationOffsets();
+  return {s.StationOffsets(), st.per_med};
+}
+
+std::map<std::string, V3> Refined(const Room &room, const std::vector<V3> &err, double secs, bool on = true,
+                                  size_t stations = 3, bool imu = false) {
+  return RunRefine(room, err, secs, on, stations, imu).off;
 }
 
 V3 OffsetOf(const std::map<std::string, V3> &m, const std::string &k) {
@@ -348,28 +361,35 @@ V3 OffsetOf(const std::map<std::string, V3> &m, const std::string &k) {
   return it == m.end() ? V3{} : it->second;
 }
 
+// |v - want| < tol (doctest's Approx scales its epsilon by 1 + |want|: useless for mm)
+bool Within(double v, double want, double tol) { return std::fabs(v - want) < tol; }
+
 }  // namespace
 
-TEST_CASE("refine: a station told 1 cm low is learned, less the shift the alignment takes") {
+TEST_CASE("refine: a station told 1 cm low is learned, less the shift the alignment takes; either level") {
   Room room;
-  // Station 2 told 1 cm low: the truth is 1 cm up from it. A shift of all three is the alignment's, so the offsets
-  // share it out: station 2 about +2/3 cm, the other two about -1/3 cm each, up.
-  auto m = Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300);
-  REQUIRE(m.size() == 3);
-  CHECK(OffsetOf(m, "LHB-00000002").y == doctest::Approx(0.0067).epsilon(0.25));
-  CHECK(OffsetOf(m, "LHB-00000001").y == doctest::Approx(-0.0033).epsilon(0.4));
-  CHECK(OffsetOf(m, "LHB-00000003").y == doctest::Approx(-0.0033).epsilon(0.4));
-  for (auto &kv : m) CHECK(norm(kv.second) <= kRefineMax + 1e-9);
+  // The truth is 1 cm up from it. A shift of all three is the alignment's: +2/3 cm on it, -1/3 cm on the others.
+  for (bool imu : {false, true}) {
+    CAPTURE(imu);
+    auto m = Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300, true, 3, imu);
+    REQUIRE(m.size() == 3);
+    CHECK(Within(OffsetOf(m, "LHB-00000002").y, 0.0067, 0.0015));
+    CHECK(Within(OffsetOf(m, "LHB-00000001").y, -0.0033, 0.0015));
+    CHECK(Within(OffsetOf(m, "LHB-00000003").y, -0.0033, 0.0015));
+  }
 }
 
 TEST_CASE("refine: a shift or a turn of all the stations is the alignment's, not learned") {
   Room room;
-  auto shifted = Refined(room, {V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}}, 300);
-  for (auto &kv : shifted) CHECK(norm(kv.second) < 0.0015);
-  std::vector<V3> turned;
-  for (const V3 &p : room.S) turned.push_back(Ry(0.004) * p - p);  // all turned 0.23 deg about the vertical
-  auto t = Refined(room, turned, 300);
-  for (auto &kv : t) CHECK(norm(kv.second) < 0.0015);
+  for (bool imu : {false, true}) {
+    CAPTURE(imu);
+    auto shifted = Refined(room, {V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}, V3{0.01, -0.01, 0.005}}, 300, true,
+                           3, imu);
+    for (auto &kv : shifted) CHECK(norm(kv.second) < 0.0015);
+    std::vector<V3> turned;
+    for (const V3 &p : room.S) turned.push_back(Ry(0.004) * p - p);  // all turned 0.23 deg about the vertical
+    for (auto &kv : Refined(room, turned, 300, true, 3, imu)) CHECK(norm(kv.second) < 0.0015);
+  }
 }
 
 TEST_CASE("refine: nothing is learned along a station's line of sight") {
@@ -377,17 +397,39 @@ TEST_CASE("refine: nothing is learned along a station's line of sight") {
   // Station 3 told 1 cm further out along the line from the head's circle to it.
   V3 along = room.S[2] - V3{0, 1.6, 0};
   along = along * (0.01 / norm(along));
-  auto m = Refined(room, {V3{}, V3{}, along}, 300);
-  V3 o = OffsetOf(m, "LHB-00000003");
-  V3 u = along * (1 / norm(along));
-  CHECK(std::fabs(dot(o, u)) < 0.0015);
+  for (bool imu : {false, true}) {
+    CAPTURE(imu);
+    auto m = Refined(room, {V3{}, V3{}, along}, 300, true, 3, imu);
+    V3 u = along * (1 / norm(along));
+    CHECK(std::fabs(dot(OffsetOf(m, "LHB-00000003"), u)) < 0.0015);
+  }
 }
 
 TEST_CASE("refine: an exact room, two stations or the switch off learn nothing") {
   Room room;
   for (auto &kv : Refined(room, {V3{}, V3{}, V3{}}, 300)) CHECK(norm(kv.second) < 0.001);
+  for (auto &kv : Refined(room, {V3{}, V3{}, V3{}}, 300, true, 3, true)) CHECK(norm(kv.second) < 0.001);
   CHECK(Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300, false).empty());
   CHECK(Refined(room, {V3{}, V3{0, -0.01, 0}, V3{}}, 300, true, 2).empty());
+}
+
+TEST_CASE("refine: with the IMU level, a station told 4 cm off is learned and its miss falls") {
+  Room room;
+  // Station 1 told 4 cm aside and 2 cm low: the alignment takes most of it, its sightings still miss it by 0.27 deg
+  // (median), many by more than INLIER. Learned, they miss it by 0.01.
+  V3 sight = room.S[0] - V3{0, 1.6, 0};
+  V3 aside = cross(V3{0, 1, 0}, sight);
+  V3 err = aside * (0.04 / norm(aside)) + V3{0, -0.02, 0};
+  auto off = RunRefine(room, {err, V3{}, V3{}}, 420, false, 3, true);
+  auto on = RunRefine(room, {err, V3{}, V3{}}, 420, true, 3, true);
+  REQUIRE(off.med.count("LHB-00000001"));
+  REQUIRE(on.med.count("LHB-00000001"));
+  double before = off.med["LHB-00000001"], after = on.med["LHB-00000001"];
+  MESSAGE("miss " << before << " -> " << after << " deg; offset " << OffsetOf(on.off, "LHB-00000001").x << " "
+                  << OffsetOf(on.off, "LHB-00000001").y << " " << OffsetOf(on.off, "LHB-00000001").z);
+  CHECK(before > 0.2);
+  CHECK(after < before * 0.5);
+  for (auto &kv : on.off) CHECK(norm(kv.second) <= kRefineMax + 1e-9);
 }
 
 TEST_CASE("refine: ResetRefine forgets; SetStationOffset moves a station where the solver uses it") {
@@ -427,4 +469,15 @@ TEST_CASE("refine: a new alignment over kRefineKeep away forgets the offsets, a 
   s.SetStationOffset("LHB-00000002", V3{0, 0.005, 0});
   s.DropStations();
   CHECK(s.StationOffsets().empty());
+}
+
+TEST_CASE("refine: a station told 4 cm off (its sightings outside INLIER) is learned too") {
+  Room room;
+  // Station 1 told 4 cm low, across its line of sight (0.7-0.9 deg at its 2.5-3.5 m, outside INLIER): the truth is
+  // 4 cm up. Shared out as before: about +2.7 cm on it, -1.3 cm on each other.
+  auto m = Refined(room, {V3{0, -0.04, 0}, V3{}, V3{}}, 420);
+  V3 o = OffsetOf(m, "LHB-00000001");
+  CHECK(o.y == doctest::Approx(0.0267).epsilon(0.25));
+  CHECK(OffsetOf(m, "LHB-00000002").y == doctest::Approx(-0.0133).epsilon(0.4));
+  for (auto &kv : m) CHECK(norm(kv.second) <= kRefineMax + 1e-9);
 }

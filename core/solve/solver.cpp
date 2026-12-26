@@ -54,11 +54,12 @@ void Solver::Refine(double now, const std::vector<std::string> &keys, const std:
   std::vector<V3> sight(ns, V3{});  // sum of the directions from the head to the station
   for (auto &a : A) a.fill(0);
   const double sa = kRefineSigma / kDeg;  // rad
+  const double gate = imu_level_ ? kRefineGate : INLIER;  // deg
   for (size_t n = 0; n < r.size(); n++) {
     int k;
     double ang;
     Nearest(P, Zq, r.O[n], r.D[n], k, ang);
-    if (k < 0 || !(ang < INLIER)) continue;  // deg
+    if (k < 0 || !(ang < gate)) continue;  // deg
     V3 u = P[(size_t)k] - r.O[n], d = r.D[n];
     double q = ang / kRefineCauchy, dist = norm(u), s = sa * dist, w = 1 / (1 + q * q) / (s * s);
     double M[3][3], dv[3] = {d.x, d.y, d.z}, uv[3] = {u.x, u.y, u.z};
@@ -611,9 +612,9 @@ StepStat Solver::Step(double /*now*/) {
   }
   // LHSync QPro: station refinement (kRefineEvery)
   if (refine_on_ && has_x_ && st.cond && st.has_per && S.size() >= 3 && now - last_refine_ >= kRefineEvery) {
-    int held_all = 0;
+    int held_all = 0;  // with the IMU level all but one: a station placed off holds few within INLIER
     for (auto &kv : st.per) held_all += kv.second >= kHeldN;
-    if (held_all == (int)S.size()) {
+    if (held_all + (imu_level_ ? 1 : 0) >= (int)S.size()) {
       last_refine_ = now;
       Refine(now, keys, S, Z);
     }

@@ -140,6 +140,10 @@ class Solver {
     std::lock_guard<std::mutex> g(m_);
     s_off_[key] = off;
   }
+  // LHSync QPro: the frame's tilt is an IMU's (the gravity filter's level is applied). Station refinement then takes
+  // sightings within kRefineGate and refines with all but one station held; else, the camera level reading the same
+  // sightings, within INLIER and with every station held (wider, it took the tilt the camera level should fix).
+  void SetImuLevel(bool imu) { imu_level_ = imu; }
   // Station refinement on or off; off forgets the offsets at once (they come back learned anew).
   void SetRefine(bool on) {
     if (refine_on_ && !on) ResetRefine();
@@ -186,7 +190,7 @@ class Solver {
   std::vector<float> ra_;
   std::map<std::string, std::pair<V3, M3>> S_;
   std::map<std::string, V3> s_off_;  // LHSync QPro: SetStationOffset's (under m_)
-  bool refine_on_ = true, front_fit_ = false;
+  bool refine_on_ = true, front_fit_ = false, imu_level_ = false;
   double last_refine_ = -1e18;
   std::map<std::string, V3> refine_said_;  // under m_
   void Refine(double now, const std::vector<std::string> &keys, const std::vector<V3> &S, const std::vector<V3> &Z);

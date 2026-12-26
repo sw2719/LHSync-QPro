@@ -1182,6 +1182,7 @@ Transform EngineCore::TickStep(double now) {
     }
     if (have_applied_) solver_.SetShown(applied_);
     solver_.SetLock(lock_on_);
+    solver_.SetImuLevel(gravity_on_);  // LHSync QPro
     StepStat st = solver_.Step(now);
     bool reset = solver_.resets() != resets_seen_;
     if (reset) { resets_seen_ = solver_.resets(); lock_time_ = now; }
