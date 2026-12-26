@@ -19,7 +19,7 @@ Usage:
 --flag          an extra lhsync_replay option, e.g. --flag=--no-lock (repeatable). Always given: --learn-timing, and
                 --front unless --no-front.
 --no-front      replays without the front cameras' dots.
---detail        also prints each recording's residuals by camera and by station.
+--detail        also prints each recording's residuals by camera and by station, and a head tracker's check.
 
 The metrics stay on this machine (build/ is not in git): they come from the user's recordings.
 Exit status: 0, or 1 when a replay failed.
@@ -142,6 +142,15 @@ def detail(name, m):
             cells.append("%s n=%d med=%s dx=%s dy=%s" % (k, v.get("n", 0), fmt(v.get("med_deg"), 3),
                                                           fmt(v.get("dx_px"), 2), fmt(v.get("dy_px"), 2)))
         lines.append("  %-17s %s" % (group, "; ".join(cells)))
+    h = m.get("head_tracker") or {}
+    if h.get("found") and h.get("fit"):  # LHSync QPro: a tracker worn on the headset
+        f = h["fit"]
+        lines.append("  %-17s device %s n=%d rms %s -> %s mm, yaw %s tilt %s deg, shift %s mm, lag %s ms" % (
+            "head_tracker", h.get("device"), h.get("n", 0), fmt(f.get("rms_as_is_mm"), 1), fmt(f.get("rms_fitted_mm"), 1),
+            fmt(f.get("turn_yaw_deg"), 3), fmt(f.get("turn_tilt_deg"), 3), f.get("shift_mm"), fmt(f.get("lag_ms"), 1)))
+        cells = ["%s n=%d r=%s u=%s f=%s" % (k, v.get("n", 0), fmt(v.get("right_mm"), 1), fmt(v.get("up_mm"), 1),
+                                             fmt(v.get("forward_mm"), 1)) for k, v in sorted(h.get("by_facing", {}).items())]
+        lines.append("  %-17s %s" % ("by_facing (mm)", "; ".join(cells)))
     return lines
 
 

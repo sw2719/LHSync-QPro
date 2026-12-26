@@ -93,6 +93,27 @@ station minus where the spot was), signed per image axis. A constant `dx`/`dy` i
   (`side_cm`) and front (`front_cm`) cameras apart, and the side cameras' median miss before and after moving the
   station by `side_cm`. Both groups showing the same offset means the station's place, not a camera.
 
+### A tracker on the headset (`head_tracker`)
+
+Ground truth for the alignment: a lighthouse tracker fixed to the headset. Recordings already hold every lighthouse
+device's position (`B` lines, 10 a second). The replay puts each one in headset space with the transform the driver
+applies; a device that stays within 3 cm (median) of one place in the head's frame, under 40 cm from the head, is the
+head's. Only positions while the head turns slower than 30 deg/s count.
+
+- `devices`: every device's distance from the head and spread in the head's frame (controllers: tens of cm).
+- `fit`: one least squares fit of the correction the transform needs to keep the tracker still on the head: a turn
+  (`turn_yaw_deg`, `turn_tilt_deg`), a shift (`shift_mm`, about the tracker's mean place), the tracker's time against
+  the head's (`lag_ms`) and its place on the headset (`mount_cm`, head frame). `rms_as_is_mm` and `rms_fitted_mm`: how
+  far it wanders without and with the correction. A perfect alignment: no turn, no shift, both rms alike.
+- `by_facing`: where the tracker appears against its mount with the transform as it is, by where the head faced
+  (45 deg bins of the reference frame, `stations` gives their bearings), in the head's frame: right, up, forward (mm).
+  This is what the controllers near the head show as a bias in that facing.
+- `by_minute`: the same miss per minute, reference frame (mm): whether it drifts.
+
+The tracker's own tracking (occlusion, its calibration) counts as truth here: what the fit finds is the alignment
+against the lighthouse system, which is what the controllers follow. Checked by adding a synthetic head tracker to a
+recording: exact, the fit finds nothing (0.6 mm rms); moved by 1 deg and 1 cm, it finds -1.006 deg and the mount.
+
 ## tools/bench.py
 
 Replays every recording (both formats) and prints the key figures against a baseline:
@@ -135,6 +156,8 @@ ground truth (`error_*_cm`). LHSync QPro additions:
   a `--pose-delay-file` to replay with the true delay per minute (an upper bound of what better timing can give).
 - **A station's place:** `station_offset` shows it; `--station-offset` replays with it moved; take one session's
   offsets into another to see whether they hold.
+- **Is the alignment right?** Record with a tracker fixed to the headset; `head_tracker` (or `bench.py --detail`)
+  gives the error by facing and the correction that would remove it.
 - **A moment the user felt:** a format 2 recording's name is its start time (`20261224-212730`: 21:27:30); events
   and metrics count from its first input, so a clock time is that many seconds in. `--stop` ends the replay there; the
   `--events` lines around it show what the engine did.

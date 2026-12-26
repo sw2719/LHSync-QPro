@@ -165,7 +165,7 @@ struct Replay {
     if (xf && x.active && ticks++ % 5 == 0)
       fprintf(xf, "%lld %.7f %.7f %.7f %.7f %.5f %.5f %.5f\n", (long long)(t * 1e9), x.q.w, x.q.x, x.q.y, x.q.z,
               x.t.x, x.t.y, x.t.z);
-    if (metrics) metrics->OnTick(t, step);
+    if (metrics) metrics->OnTick(t, step, x);
     if (step && out) {
       EngineStatus st = engine.GetStatus(t);
       if (st.has)
@@ -276,7 +276,10 @@ void RunFormat1(FILE *f, Replay &r, const std::function<void(double)> &on_first,
     } else if (kind == 'B') {
       int dev;
       double v[3];
-      if (sscanf(rest, "%d %lf %lf %lf", &dev, &v[0], &v[1], &v[2]) == 4) r.engine.OnBodyPose(dev, pc, V3{v[0], v[1], v[2]});
+      if (sscanf(rest, "%d %lf %lf %lf", &dev, &v[0], &v[1], &v[2]) == 4) {
+        r.engine.OnBodyPose(dev, pc, V3{v[0], v[1], v[2]});
+        if (r.metrics) r.metrics->OnBody(dev, pc, V3{v[0], v[1], v[2]});
+      }
     } else if (kind == 'Q') {
       double a, b, h;
       if (sscanf(rest, "%lf %lf %lf", &a, &b, &h) == 3) {
@@ -370,7 +373,10 @@ bool RunFormat2(FILE *f, Replay &r, const std::function<void(double)> &on_first,
       }
     } else if (kind == 'B') {
       int dev;
-      if (ParseBodyLine(rest, dev, p)) r.engine.OnBodyPose(dev, pc, p);
+      if (ParseBodyLine(rest, dev, p)) {
+        r.engine.OnBodyPose(dev, pc, p);
+        if (r.metrics) r.metrics->OnBody(dev, pc, p);
+      }
     } else if (kind == 'T') {
       double t;
       if (ParseTickLine(rest, t)) r.Tick(t);

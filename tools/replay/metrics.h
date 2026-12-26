@@ -2,13 +2,16 @@
 // transform against a fit of the rays on both sides, jitter, clock mapping steps, pose delay, level.
 // LHSync QPro: and the residuals broken down by camera, station, image region, head turn speed, spot size and peak,
 // with the miss in pixels (predicted minus seen); the front cameras' dots apart; counts of pose breaks, undone jumps,
-// refused candidates and unlocks by reason; the spread of the pose delay estimates.
+// refused candidates and unlocks by reason; the spread of the pose delay estimates; a tracker on the headset against
+// the applied transform (head_tracker).
 #pragma once
 #include <map>
 #include <string>
 #include <vector>
 
 #include "core/engine/probe.h"
+#include "core/engine/transform.h"
+#include "core/util/json.h"
 #include "core/util/event.h"
 
 namespace lhsync {
@@ -19,8 +22,10 @@ class ReplayMetrics {
   void OnStations(double t, size_t count);
   void OnClockSample(double headset_s);
   void OnEvent(const Event &e);
-  // After each Tick at t; step: the Tick ran a solver step.
-  void OnTick(double t, bool step);
+  // After each Tick at t; step: the Tick ran a solver step; xf: the transform the Tick gave the lighthouse devices.
+  void OnTick(double t, bool step, const Transform &xf);
+  // LHSync QPro: a lighthouse device's raw position at t (as Engine::OnBodyPose gets it), for head_tracker.
+  void OnBody(int dev, double t, V3 raw);
   // Computes the metrics and writes them as one JSON object. t0, t1: first and last input time of the recording.
   bool Write(const std::string &path, double t0, double t1);
 
@@ -61,6 +66,21 @@ class ReplayMetrics {
   // LHSync QPro: event counts (by reason where the event has one) and the pose delay estimates (t, ms).
   std::map<std::string, int> counts_;
   std::vector<std::pair<double, double>> delays_;
+  // LHSync QPro, head_tracker: devices' raw positions waiting for the head poses of their time; each one with the head
+  // pose (headset space), the head's turn rate (deg/s), the device where the transform put it, the applied alignment.
+  struct Body { double t; int dev; V3 raw; };
+  struct Trk {
+    double t;
+    int dev;
+    V3 q, p;  // the device and the head, headset space
+    M3 R;     // head rotation
+    double w;
+    X4 x;     // the applied alignment (reference frame to headset space)
+    bool has_x;
+  };
+  std::vector<Body> body_wait_;
+  std::vector<Trk> trk_;
+  void WriteHeadTracker(JsonWriter &w) const;
   V3 Target(const Tick *tk) const;
   const Tick *TickAt(double t) const;
 };

@@ -27,6 +27,17 @@ constexpr double kDelayBin = 600.0;  // s
 const double kSpeedEdges[] = {0, 20, 40, 60};
 const int kNpxEdges[] = {1, 4, 9, 17, 1 << 30};
 const int kPeakEdges[] = {0, 200, 230, 250, 256};
+// LHSync QPro, head_tracker: a lighthouse device worn on the headset. Its positions while the head turns slower than
+// kTrkTurn deg/s; a device whose place in the head's frame stays within kTrkSpread m (median) of its median, under
+// kTrkNear m from the head, with kTrkMin such positions or more, is the head's. Its speed from the positions on each
+// side kTrkVelSpan s apart or less. Facings in kTrkFacing deg bins (reference frame), minutes of kTrkMinute s.
+constexpr double kTrkTurn = 30.0;
+constexpr double kTrkSpread = 0.03;
+constexpr double kTrkNear = 0.4;
+constexpr size_t kTrkMin = 100;
+constexpr double kTrkVelSpan = 0.3;
+constexpr int kTrkFacing = 45;
+constexpr double kTrkMinute = 60.0;
 
 V3 ApplyX(const X4 &x, V3 p) { return Ry(x[0]) * p + V3{x[1], x[2], x[3]}; }
 V3 InvX(const X4 &x, V3 q) { return Ry(-x[0]) * (q - V3{x[1], x[2], x[3]}); }
@@ -123,7 +134,9 @@ void ReplayMetrics::OnEvent(const Event &e) {
   }
 }
 
-void ReplayMetrics::OnTick(double t, bool step) {
+void ReplayMetrics::OnBody(int dev, double t, V3 raw) { body_wait_.push_back({t, dev, raw}); }
+
+void ReplayMetrics::OnTick(double t, bool step, const Transform &xf) {
   Tick tk{};
   tk.t = t;
   tk.locked = EngineProbe::Locked(*core_);
@@ -143,6 +156,25 @@ void ReplayMetrics::OnTick(double t, bool step) {
     }
   }
   ticks_.push_back(tk);
+  // LHSync QPro: devices' positions whose head poses have come, where the transform puts them
+  if (!body_wait_.empty()) {
+    double tl;
+    V3 hl;
+    bool have = ph.Latest(hl, &tl);
+    size_t keep = 0;
+    for (const Body &b : body_wait_) {
+      if (have && b.t > tl) {
+        body_wait_[keep++] = b;
+        continue;
+      }
+      M3 R;
+      V3 p;
+      double w;
+      if (!have || !xf.active || !ph.At(b.t, R, p) || !ph.Speed(b.t, w)) continue;
+      trk_.push_back({b.t, b.dev, ToM3(xf.q) * b.raw + xf.t, p, R, w, tk.x, tk.applied});
+    }
+    body_wait_.resize(keep);
+  }
   if (!step) return;
   const Solver &s = EngineProbe::solver(*core_);
   Step st;
@@ -165,6 +197,197 @@ const ReplayMetrics::Tick *ReplayMetrics::TickAt(double t) const {
 V3 ReplayMetrics::Target(const Tick *tk) const {
   if (tk && tk->head) return tk->at;
   return V3{0, 1.6, -kAhead};
+}
+
+// LHSync QPro: a tracker worn on the headset, against the applied transform. The transform puts each lighthouse device
+// in headset space; a device fixed to the headset then stays at one place c in the head's frame: q = p + R c. What the
+// alignment gets wrong moves it as the head turns. One linear least squares fit over the slow positions: q + w x (q - m)
+// + t + tau v = p + R c, w a small turn and t a shift of the transform about m (the positions' mean), tau the device's
+// time against the head's (v its speed), c its place on the headset. "fit": w (deg), t (mm), tau (ms), c (cm), the rms
+// before (c and tau alone) and after. "by_facing" and "by_minute": the miss q + tau v - p - R c with w = t = 0, the
+// first in the head's frame (right, up, forward; mm, medians), by where the head faced (deg in the reference frame,
+// from -z toward +x; "stations": their bearings from the head's mean place), the second in the reference frame by
+// minute.
+void ReplayMetrics::WriteHeadTracker(JsonWriter &w) const {
+  w.Key("head_tracker").BeginObject();
+  std::map<int, std::vector<size_t>> all;
+  for (size_t i = 0; i < trk_.size(); i++) all[trk_[i].dev].push_back(i);
+  int best = -1;
+  double best_sp = 1e9;
+  w.Key("devices").BeginObject();
+  for (auto &kv : all) {
+    std::vector<double> lx, ly, lz;
+    std::vector<V3> ls;
+    for (size_t i : kv.second) {
+      const Trk &s = trk_[i];
+      if (!(s.w < kTrkTurn)) continue;
+      V3 l = T(s.R) * (s.q - s.p);
+      ls.push_back(l);
+      lx.push_back(l.x); ly.push_back(l.y); lz.push_back(l.z);
+    }
+    if (ls.empty()) continue;
+    V3 med{Pct(lx, 0.5), Pct(ly, 0.5), Pct(lz, 0.5)};
+    std::vector<double> dev;
+    for (V3 l : ls) dev.push_back(norm(l - med));
+    double sp = Pct(dev, 0.5);
+    w.Key(std::to_string(kv.first).c_str()).BeginObject();
+    w.Key("n").Int((int64_t)ls.size());
+    NumOrNull(w, "from_head_cm", norm(med) * 100, 10);
+    NumOrNull(w, "spread_cm", sp * 100, 10);
+    w.EndObject();
+    if (ls.size() >= kTrkMin && norm(med) < kTrkNear && sp < kTrkSpread && sp < best_sp) {
+      best = kv.first;
+      best_sp = sp;
+    }
+  }
+  w.EndObject();
+  w.Key("found").Bool(best >= 0);
+  if (best < 0) {
+    w.EndObject();
+    return;
+  }
+  w.Key("device").Int(best);
+  // The slow positions with a speed.
+  const std::vector<size_t> &ix = all.at(best);
+  std::vector<size_t> use;
+  std::vector<V3> vel;
+  for (size_t k = 0; k < ix.size(); k++) {
+    const Trk &s = trk_[ix[k]];
+    if (!(s.w < kTrkTurn) || k == 0 || k + 1 == ix.size()) continue;
+    const Trk &a = trk_[ix[k - 1]], &b = trk_[ix[k + 1]];
+    if (!(b.t - a.t > 0 && b.t - a.t <= kTrkVelSpan)) continue;
+    use.push_back(ix[k]);
+    vel.push_back((b.q - a.q) * (1 / (b.t - a.t)));
+  }
+  w.Key("n").Int((int64_t)use.size());
+  if (use.size() < kTrkMin) {
+    w.EndObject();
+    return;
+  }
+  V3 m{};
+  for (size_t i : use) m += trk_[i].q;
+  m = m * (1.0 / (double)use.size());
+  // Unknowns w (3), t (3), c (3), tau (1); rows q + w x a + t + tau v - R c = p, a = q - m: -[a]x w + t - R c + tau v =
+  // p - q. full: all ten; else c and tau only (the transform as it is).
+  auto solve = [&](bool full, double out[10]) {
+    double N[10][11] = {};
+    for (size_t n = 0; n < use.size(); n++) {
+      const Trk &s = trk_[use[n]];
+      V3 a = s.q - m, v = vel[n], rhs = s.p - s.q;
+      double ax[3][3] = {{0, -a.z, a.y}, {a.z, 0, -a.x}, {-a.y, a.x, 0}};
+      double bv[3] = {rhs.x, rhs.y, rhs.z}, vv[3] = {v.x, v.y, v.z};
+      for (int i = 0; i < 3; i++) {
+        double row[10] = {};
+        for (int j = 0; j < 3; j++) {
+          row[j] = full ? -ax[i][j] : 0;
+          row[3 + j] = full ? (i == j ? 1.0 : 0.0) : 0;
+          row[6 + j] = -s.R.m[i][j];
+        }
+        row[9] = vv[i];
+        for (int r = 0; r < 10; r++) {
+          for (int c = 0; c < 10; c++) N[r][c] += row[r] * row[c];
+          N[r][10] += row[r] * bv[i];
+        }
+      }
+    }
+    for (int r = 0; r < 10; r++) N[r][r] += 1e-9;
+    for (int i = 0; i < 10; i++) {  // Gauss-Jordan
+      int p = i;
+      for (int r = i + 1; r < 10; r++)
+        if (std::fabs(N[r][i]) > std::fabs(N[p][i])) p = r;
+      for (int c = 0; c < 11; c++) std::swap(N[i][c], N[p][c]);
+      for (int r = 0; r < 10; r++) {
+        if (r == i || N[i][i] == 0) continue;
+        double f = N[r][i] / N[i][i];
+        for (int c = 0; c < 11; c++) N[r][c] -= f * N[i][c];
+      }
+    }
+    for (int i = 0; i < 10; i++) out[i] = N[i][i] != 0 ? N[i][10] / N[i][i] : 0;
+  };
+  auto rms = [&](const double g[10]) {
+    double s2 = 0;
+    V3 wv{g[0], g[1], g[2]}, tv{g[3], g[4], g[5]}, c{g[6], g[7], g[8]};
+    for (size_t n = 0; n < use.size(); n++) {
+      const Trk &s = trk_[use[n]];
+      V3 e = s.q + cross(wv, s.q - m) + tv + vel[n] * g[9] - s.p - s.R * c;
+      s2 += dot(e, e);
+    }
+    return std::sqrt(s2 / (double)use.size());
+  };
+  double g0[10], g[10];
+  solve(false, g0);
+  solve(true, g);
+  w.Key("fit").BeginObject();
+  NumOrNull(w, "rms_as_is_mm", rms(g0) * 1000, 10);
+  NumOrNull(w, "rms_fitted_mm", rms(g) * 1000, 10);
+  NumOrNull(w, "turn_yaw_deg", g[1] * kDeg, 1000);
+  NumOrNull(w, "turn_tilt_deg", std::hypot(g[0], g[2]) * kDeg, 1000);
+  w.Key("shift_mm").BeginArray();
+  for (int i = 3; i < 6; i++) w.Num(std::round(g[i] * 1e4) / 10);
+  w.EndArray();
+  NumOrNull(w, "lag_ms", g[9] * 1000, 10);
+  w.Key("mount_cm").BeginArray();
+  for (int i = 6; i < 9; i++) w.Num(std::round(g[i] * 1e3) / 10);
+  w.EndArray();
+  w.EndObject();
+  // The misses with the transform as it is (c and tau from the full fit).
+  V3 c{g[6], g[7], g[8]};
+  struct Bin { std::vector<double> r, u, f; };
+  std::map<int, Bin> face;
+  std::map<long, Bin> minute;
+  V3 pm{};
+  int npm = 0;
+  double tfirst = trk_[use.front()].t;
+  for (size_t n = 0; n < use.size(); n++) {
+    const Trk &s = trk_[use[n]];
+    V3 e = s.q + vel[n] * g[9] - s.p - s.R * c, h = T(s.R) * e;
+    if (!s.has_x) continue;
+    V3 fw = Ry(-s.x[0]) * (s.R * V3{0, 0, -1});
+    double ang = std::atan2(fw.x, -fw.z) * kDeg;
+    if (ang < 0) ang += 360;
+    Bin &b = face[(int)(ang / kTrkFacing) % (360 / kTrkFacing)];
+    b.r.push_back(h.x); b.u.push_back(h.y); b.f.push_back(-h.z);
+    V3 er = Ry(-s.x[0]) * e;
+    Bin &mb = minute[(long)std::floor((s.t - tfirst) / kTrkMinute)];
+    mb.r.push_back(er.x); mb.u.push_back(er.y); mb.f.push_back(er.z);
+    pm += InvX(s.x, s.p);
+    npm++;
+  }
+  auto mm = [&](const char *k, const std::vector<double> &v) { NumOrNull(w, k, Pct(v, 0.5) * 1000, 10); };
+  w.Key("by_facing").BeginObject();
+  for (auto &kv : face) {
+    w.Key(Fmt("%03d-%03d", kv.first * kTrkFacing, (kv.first + 1) * kTrkFacing).c_str()).BeginObject();
+    w.Key("n").Int((int64_t)kv.second.r.size());
+    mm("right_mm", kv.second.r);
+    mm("up_mm", kv.second.u);
+    mm("forward_mm", kv.second.f);
+    w.EndObject();
+  }
+  w.EndObject();
+  w.Key("by_minute").BeginArray();
+  for (auto &kv : minute) {
+    w.BeginObject();
+    w.Key("minute").Int(kv.first);
+    w.Key("n").Int((int64_t)kv.second.r.size());
+    mm("x_mm", kv.second.r);
+    mm("y_mm", kv.second.u);
+    mm("z_mm", kv.second.f);
+    w.EndObject();
+  }
+  w.EndArray();
+  if (npm > 0 && !steps_.empty()) {
+    V3 hp = pm * (1.0 / npm);
+    const Step &st = steps_.back();
+    w.Key("stations").BeginObject();
+    for (size_t k = 0; k < st.S.size(); k++) {
+      V3 d = st.S[k] - hp;
+      double ang = std::atan2(d.x, -d.z) * kDeg;
+      if (ang < 0) ang += 360;
+      NumOrNull(w, st.keys[k].c_str(), ang, 1);
+    }
+    w.EndObject();
+  }
+  w.EndObject();
 }
 
 bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
@@ -572,6 +795,7 @@ bool ReplayMetrics::Write(const std::string &path, double t0, double t1) {
     w.EndObject();
   }
   w.EndObject();
+  WriteHeadTracker(w);
   w.Key("counts").BeginObject();
   for (auto &kv : counts_) w.Key(kv.first.c_str()).Int(kv.second);
   w.EndObject();
