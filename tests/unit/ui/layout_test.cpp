@@ -197,7 +197,7 @@ TEST_CASE("settings: rectangles and baselines of the mock") {
   CheckHeader(rc, 2);
   CheckTabBar(rc, 574);  // LHSync QPro: Settings after Room, Statistics and Log
 
-  const char *labels[] = {"LHSync", "Level with tracker accelerometers", "Hide devices until aligned",
+  const char *labels[] = {"LHSync QPro", "Level with tracker accelerometers", "Hide devices until aligned",
                           "Record every session", "Open this window when SteamVR starts", "Check for new versions"};
   for (int i = 0; i < 6; i++) {
     float top = 156 + 78.0f * (float)i;
