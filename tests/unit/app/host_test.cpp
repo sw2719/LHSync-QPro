@@ -120,6 +120,59 @@ TEST_CASE("the first status with check_updates true runs one update check") {
 }
 #endif
 
+// LHSync QPro: SteamVR not running, no service answers: the check runs on settings.json's check_updates after the wait.
+namespace {
+std::string SettingsDir(const std::string &name, const char *json) {
+  std::filesystem::path d = std::filesystem::temp_directory_path() / (name + "-data");
+  std::filesystem::create_directories(d);
+  std::ofstream(d / "settings.json") << json;
+  return d.u8string();
+}
+}  // namespace
+
+#ifdef _WIN32
+TEST_CASE("no service: settings.json's check_updates true runs one update check after the wait") {
+  std::string name = apptest::UniqueName("lhsync-test-host-");
+  apptest::HttpServer api(200, R"({"tag_name":"v2.1.0"})");
+  Opened opened;
+  ServiceHost::Options o = Opts(name, api.Base(), opened);  // no server on this endpoint
+  o.update_wait_s = 0.2;
+  o.settings_dir = SettingsDir(name, R"({"version":1,"check_updates":true})");
+  ServiceHost h(o);
+  h.Start();
+  REQUIRE(PollUntil(h, [&] { return h.Model().update_version == "2.1.0"; }));
+  for (int i = 0; i < 20; i++) {
+    h.Poll();
+    platform::SleepMs(5);
+  }
+  CHECK(api.Requests().size() == 1);
+  CHECK(!h.Model().status.received);
+  h.Stop();
+  std::error_code ec;
+  std::filesystem::remove_all(std::filesystem::u8path(o.settings_dir), ec);
+}
+#endif
+
+TEST_CASE("no service: settings.json's check_updates false, no request") {
+  std::string name = apptest::UniqueName("lhsync-test-host-");
+  apptest::HttpServer api(200, R"({"tag_name":"v2.1.0"})");
+  Opened opened;
+  ServiceHost::Options o = Opts(name, api.Base(), opened);
+  o.update_wait_s = 0.05;
+  o.settings_dir = SettingsDir(name, R"({"version":1,"check_updates":false})");
+  ServiceHost h(o);
+  h.Start();
+  for (int i = 0; i < 60; i++) {
+    h.Poll();
+    platform::SleepMs(5);
+  }
+  CHECK(api.Requests().empty());
+  CHECK(h.Model().update_version.empty());
+  h.Stop();
+  std::error_code ec;
+  std::filesystem::remove_all(std::filesystem::u8path(o.settings_dir), ec);
+}
+
 TEST_CASE("check_updates false: no request") {
   std::string name = apptest::UniqueName("lhsync-test-host-");
   apptest::HttpServer api(200, R"({"tag_name":"v2.1.0"})");

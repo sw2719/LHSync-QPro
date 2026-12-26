@@ -5,6 +5,7 @@
 #include "app/host_facts.h"
 #include "app/pages/page_app.h"
 #include "core/util/files.h"
+#include "core/util/json.h"
 #include "core/util/strings.h"
 #include "platform/clock.h"
 #include "platform/paths.h"
@@ -26,6 +27,7 @@ ServiceHost::ServiceHost(Options options) : opt_(std::move(options)) {
 ServiceHost::~ServiceHost() { Stop(); }
 
 void ServiceHost::Start() {
+  start_t_ = platform::MonotonicSeconds();
   control_->Start();
   setup_->Start();
 }
@@ -34,6 +36,17 @@ void ServiceHost::Stop() {
   control_->Stop();
   setup_->Stop();
   if (update_thread_.joinable()) update_thread_.join();
+}
+
+// LHSync QPro: a true/false key of a settings file; def when the file, the key or its value is missing or unreadable.
+bool ServiceHost::FileSetting(const std::string &path, const char *key, bool def) {
+  std::string text;
+  if (!ReadFile(path, text)) return def;
+  JVal v;
+  JParser p(text.data(), text.size());
+  if (!p.Parse(v)) return def;
+  const JVal *k = v.get(key);
+  return k && k->t == JVal::Bool ? k->b : def;
 }
 
 bool ServiceHost::Open(const std::string &path) const {
@@ -118,6 +131,8 @@ void ServiceHost::UpdateSetupActive() {
 }
 
 void ServiceHost::StartUpdateCheck() {
+  if (update_started_) return;
+  update_started_ = true;
   std::string base = opt_.api_base, repo = opt_.repository, version = opt_.app_version;
   update_thread_ = std::thread([this, base, repo, version] {
     UpdateResult r = CheckForUpdate(base, repo, version);
@@ -156,6 +171,13 @@ bool ServiceHost::Poll() {
     first_status_ = true;
     if (model_.Setting("check_updates", true)) StartUpdateCheck();
     if (on_first_status) on_first_status(model_);
+  }
+  // LHSync QPro: no service yet (SteamVR not running): the setting as settings.json has it.
+  if (!first_status_ && !update_file_read_ && start_t_ >= 0 &&
+      platform::MonotonicSeconds() - start_t_ >= opt_.update_wait_s) {
+    update_file_read_ = true;
+    std::string dir = opt_.settings_dir.empty() ? platform::DataDir() : opt_.settings_dir;
+    if (FileSetting(DataFile(dir, "settings.json"), "check_updates", true)) StartUpdateCheck();
   }
   {
     std::lock_guard<std::mutex> lock(update_mu_);

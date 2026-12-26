@@ -24,6 +24,10 @@ class ServiceHost : public AppHost {
     std::string repository = LHSYNC_REPOSITORY;
     std::function<bool(const std::string &)> open;  // empty: platform::OpenWithSystem
     std::function<std::string()> no_service_reason;  // empty: NoServiceReason (app/host_facts.h)
+    // LHSync QPro: with no service answering (SteamVR not running) update_wait_s after Start, the update check runs on
+    // settings.json's check_updates in settings_dir (empty: platform::DataDir()); else on the first status, as before.
+    double update_wait_s = 10.0;
+    std::string settings_dir;
   };
 
   explicit ServiceHost(Options options);
@@ -47,7 +51,8 @@ class ServiceHost : public AppHost {
 
  private:
   void UpdateSetupActive();
-  void StartUpdateCheck();
+  void StartUpdateCheck();  // once per start
+  static bool FileSetting(const std::string &path, const char *key, bool def);
   bool Open(const std::string &path) const;
 
   Options opt_;
@@ -55,6 +60,8 @@ class ServiceHost : public AppHost {
   std::unique_ptr<ControlClient> control_;
   std::unique_ptr<setup::SetupRunner> setup_;
   bool first_status_ = false;
+  bool update_started_ = false, update_file_read_ = false;  // LHSync QPro: one check per start; settings.json read
+  double start_t_ = -1;                                      // s, Start's time (platform::MonotonicSeconds)
   double next_host_facts_ = 0;  // s, time of the next no-service check
   int window_tab_ = 0, overlay_tab_ = 0;
   bool window_visible_ = false, overlay_visible_ = false;
